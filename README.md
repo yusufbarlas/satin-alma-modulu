@@ -5,7 +5,7 @@ kalbinde faturanın **üçlü eşleştirmesi** (three-way match). SAP MM'deki sa
 ve fatura doğrulama (MM-IV) mantığını örnek alan, Python ile yazılmış katmanlı bir
 terminal uygulaması.
 
-> **Durum:** v1b tamamlandı. 100 otomatik test (`pytest`: 88 senaryo + 12 menü testi)
+> **Durum:** Geliştirme devam ediyor. v1b tamamlandı: 100 otomatik test (`pytest`: 88 senaryo + 12 menü testi)
 > ve menüden 14 elle test senaryosu geçiyor. Sıradaki sürüm v2 (bkz. Yol haritası).
 
 ## Ne yapar?
@@ -246,8 +246,15 @@ Bağımlılık yönü tek: üstteki katman alttakini kullanır, tersi olmaz.
 
 ## Yol haritası
 
-- **v1a:** sipariş, mal kabul, fatura, üçlü eşleştirme, iptaller, bloke faturayı serbest bırakma / reddetme, 52 test senaryosu (pytest)
-- **v1a.1:** hata düzeltmeleri: aynı sipariş kalemi bir belgede iki satır girilemez; mükerrer fatura kontrolü boşluk ve büyük / küçük harf farkını yok sayar; birim küçük harfle saklanır; 56 test senaryosu
-- **v1b:** satın alma talebi ve onayı, teklif ve tekliften sipariş, ödeme (kısmi, çok faturalı), hata kodları, veri sürümü dönüşümü, güvenli yazma, menü testleri ve menü okunaklılığı; 100 test
-- **v2:** enum ve Türkçe durum etiketleri, tarih tipleri, loglama (denetim izi), tip ipuçları, paket yapısı, CI (her push'ta testler), kısmi teslimat, KDV, vergi numarası ve mükerrer tedarikçi kontrolü, menü düzeni
-- **v3:** PostgreSQL, FastAPI, kullanıcı rolleri ve onay yetkisi
+> Proje geliştirilmeye devam ediyor. Tamamlanan son sürüm **v1b**; sırada **v2**.
+
+| Sürüm | Kapsam | Durum |
+|---|---|---|
+| v1a | Sipariş, mal kabul, fatura, üçlü eşleştirme, iptaller, bloke faturayı serbest bırakma / reddetme; 52 test | ✅ Tamamlandı |
+| v1a.1 | Hata düzeltmeleri: aynı kalem bir belgede iki satır girilemez, mükerrer fatura kontrolü boşluk ve harf farkını yok sayar, birim küçük harfle saklanır; 56 test | ✅ Tamamlandı |
+| v1b | Satın alma talebi ve onayı, teklif ve tekliften sipariş, ödeme (kısmi, çok faturalı), hata kodları, veri sürümü dönüşümü, güvenli yazma, menü testleri ve menü okunaklılığı; 100 test | ✅ Tamamlandı |
+| v2 | Enum ve Türkçe durum etiketleri, tarih tipleri, loglama ve olay kaydı, tip ipuçları, paket yapısı, CI (her push'ta testler); kısmi teslimat, çoklu fatura, KDV, fiyat anlaşması, malzeme ve stok (giriş, çıkış, yeniden sipariş noktası), onaylı kaynak listesi, teklif isteği, iade belgesi, vergi numarası ve mükerrer tedarikçi kontrolü, menü düzeni | ⏳ Sırada |
+| v3a | Web API: FastAPI, PostgreSQL, kullanıcı rolleri ve onay yetkisi, onay kademeleri, bildirim, SQL raporları (tedarikçi performansı, teklif karşılaştırma) | Planlandı |
+| v3b | Web arayüzü (Streamlit): iş kuralı içermez, sadece API'yi çağırır | Planlandı |
+| v4 | Akıllı Satın Alma: stok uyarısından teklif toplamaya ve gerekçeli sipariş önerisine kadar onaylı adımlarla çalışan satın alma ajanı, tekliflerden ve PDF faturalardan alan okuma, yönetmelik / sözleşme asistanı, tahmin modelleri. Parayla ilgili her karar kesin kurallarda ve insan onayında kalır | Planlandı |
+| Sonrası | e-Fatura, çok şube, çok kiracılı yapı | Fikir |
