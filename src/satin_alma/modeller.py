@@ -4,7 +4,6 @@ from decimal import Decimal
 from satin_alma.hatalar import GecersizGirisError, IslemYapilamazError
 from satin_alma.para import net_fiyat_hesapla, tutar_yuvarla
 
-
 SIPARIS_DURUM_GECISLERI = {"TASLAK": ["ONAYLANDI"], "ONAYLANDI": []}
 
 FATURA_DURUM_GECISLERI = {
@@ -217,6 +216,7 @@ class Siparis:
             )
         self.durum = yeni_durum
 
+
 @dataclass
 class NedenliMiktar:
     """Karantina ya da kapıda red için bir neden ve miktarı (E110).
@@ -280,6 +280,7 @@ class MalKabulKalemi:
         for red in self.kapida_redler:
             toplam += red.miktar
         return toplam
+
 
 @dataclass
 class MalKabul:
@@ -467,6 +468,7 @@ class Fatura:
                 kod="26b",
             )
         self.durum = yeni_durum
+
 
 @dataclass
 class TalepKalemi:
@@ -706,127 +708,3 @@ class Odeme:
         for kalem in self.odeme_kalemleri:
             toplam += kalem.tutar
         return toplam
-
-
-if __name__ == "__main__":
-    bos_tolerans = ToleransKopyasi(
-        Decimal("0"), Decimal("0"), Decimal("0"), Decimal("0"),
-        Decimal("0"), Decimal("0"), Decimal("0"), Decimal("0"),
-        Decimal("0"),
-    )
-
-    print("--- Sipariş ---")
-    kalem1 = SiparisKalemi(
-        10, "Defter", Decimal("10"), "adet", Decimal("12.50"),
-        "SARF", bos_tolerans, "ORAN", Decimal("10"),
-    )
-    kalem2 = SiparisKalemi(
-        20, "Kağıt", Decimal("3"), "adet", Decimal("10.555"),
-        "SARF", bos_tolerans,
-    )
-    siparis = Siparis("SAS-0001", "TED-0001", [kalem1, kalem2], "2026-11-02")
-    print(kalem1.tutar(), kalem2.tutar(), siparis.genel_toplam())  # 112.50 31.67 144.17
-
-    print("--- İptal ---")
-    mal_kabul = MalKabul(
-        "MKB-0001", "SAS-0001", [MalKabulKalemi(10, 10, Decimal("10"))], "2026-11-02"
-    )
-    mal_kabul.iptal_bilgisi.iptal_et("MUKERRER_GIRIS", None, "2026-11-02")
-    print(mal_kabul.iptal_bilgisi.iptal_edildi)  # True
-    print(siparis.iptal_bilgisi.iptal_edildi)  # False
-    try:
-        mal_kabul.iptal_bilgisi.iptal_et("DIGER", "tekrar", "2026-11-03")
-    except IslemYapilamazError as hata:
-        print(hata)  # Belge zaten iptal edilmiş; iptal geri alınamaz
-
-    print("--- Dağıtım (dagitimi_yaz) ---")
-    fatura_kalemi = FaturaKalemi(10, 10, Decimal("10"), Decimal("12.50"), [])
-    denemeler = [
-        ("a", [MalKabulDagitimi("MKB-0001", Decimal("10"))], "geçerli"),
-        ("b", [], "hata"),
-        ("c", [MalKabulDagitimi("MKB-0001", Decimal("6")),
-               MalKabulDagitimi("MKB-0002", Decimal("4"))], "geçerli"),
-        ("d", [MalKabulDagitimi("MKB-0001", Decimal("6")),
-               MalKabulDagitimi("MKB-0002", Decimal("3"))], "hata"),
-        ("e", [MalKabulDagitimi("MKB-0001", Decimal("10")),
-               MalKabulDagitimi("MKB-0002", Decimal("0"))], "hata"),
-    ]
-    for harf, dagitimlar, beklenen in denemeler:
-        try:
-            fatura_kalemi.dagitimi_yaz(dagitimlar)
-            sonuc = "geçerli"
-            mesaj = ""
-        except GecersizGirisError as hata:
-            sonuc = "hata"
-            mesaj = str(hata)
-        durum = "GEÇTİ" if sonuc == beklenen else "KALDI"
-        print(f"{durum}: {harf} → {sonuc} {mesaj}")
-    print(fatura_kalemi.mal_kabul_dagitimi)  # c'deki liste (6 ve 4)
-
-    print("--- Fatura ---")
-    fatura_kalemi2 = FaturaKalemi(
-        20, 20, Decimal("10"), Decimal("18.90"), [], "ORAN", Decimal("10")
-    )
-    fatura = Fatura(
-        "FTR-0001", "F-1001", "SAS-0001", [fatura_kalemi, fatura_kalemi2], "2026-11-02"
-    )
-    print(fatura.genel_toplam())  # 125.00 + 170.10 = 295.10
-    print(fatura.durum, fatura.bloke_neden_kodlari)  # ESLESME_BEKLIYOR []
-    fatura.durum_degistir("ONAYLANDI")
-    try:
-        fatura.durum_degistir("BLOKE")
-    except IslemYapilamazError as hata:
-        print(hata)  # FTR-0001: ONAYLANDI → BLOKE geçişine izin yok
-
-
-        print("--- NedenliMiktar / KarantinaKarari ---")
-    print(NedenliMiktar("IADE_BEKLIYOR", Decimal("2")))
-    print(KarantinaKarari(
-        "MKB-0001", 10, "IADE", Decimal("3"), "FAZLA_KABUL_EDILMEDI", "2026-11-02"
-    ))
-
-
-    print("--- MalKabulKalemi toplamları ---")
-    c4_kalemi = MalKabulKalemi(10, 10, Decimal("11"), [
-        NedenliMiktar("KARAR_BEKLIYOR", Decimal("2")),
-        NedenliMiktar("IADE_BEKLIYOR", Decimal("2")),
-    ])
-    print(c4_kalemi.karantina_miktari(), c4_kalemi.kapida_red_miktari())  # 4 0
-    c9_kalemi = MalKabulKalemi(
-        10, 10, Decimal("8"), kapida_redler=[NedenliMiktar("YANLIS_URUN", Decimal("2"))]
-    )
-    print(c9_kalemi.karantina_miktari(), c9_kalemi.kapida_red_miktari())  # 0 2
-
-    
-    print("--- Talep ---")
-    talep = Talep(
-        "TLP-0001", "Muhasebe",
-        [TalepKalemi(10, "Defter", Decimal("10"), "adet", "SARF")],
-        "2026-11-02",
-    )
-    talep.durum_degistir("ONAYLANDI")
-    print(talep.durum)  # ONAYLANDI
-    try:
-        talep.durum_degistir("REDDEDILDI")
-    except IslemYapilamazError as hata:
-        print(hata, hata.kod)  # TLP-0001: ONAYLANDI → REDDEDILDI geçişine izin yok 26b
-
-    print("--- Teklif ---")
-    teklif_kalemi = TeklifKalemi(
-        10, "Defter", Decimal("10"), "adet", "SARF", Decimal("12.50"),
-        "ORAN", Decimal("10"), talep_no="TLP-0001", talep_kalem_no=10,
-    )
-    teklif = Teklif("TKL-0001", "TED-0001", [teklif_kalemi], "2026-11-02")
-    print(teklif_kalemi.tutar(), teklif.genel_toplam(), teklif.durum)  # 112.50 112.50 ACIK
-    teklif.durum_degistir("REDDEDILDI")
-    print(teklif.durum)  # REDDEDILDI
-
-    print("--- Ödeme ---")
-    odeme = Odeme(
-        "ODM-0001", "TED-0001", "HAVALE_EFT",
-        [OdemeKalemi(10, "FTR-0001", Decimal("600")),
-         OdemeKalemi(20, "FTR-0002", Decimal("400"))],
-        "2026-11-02",
-    )
-    print(odeme.toplam())  # 1000
-    print(kalem1.talep_no, kalem1.teklif_no)  # None None (talepsiz sipariş)

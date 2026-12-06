@@ -1,5 +1,5 @@
 import json
-import os 
+import os
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
 
@@ -25,6 +25,7 @@ from satin_alma.modeller import (
     TeklifKalemi,
     ToleransKopyasi,
 )
+
 
 def sozluge_cevir(veri):
     """Servisin verisini JSON'a yazılmaya hazır sözlüğe çevirir.
@@ -86,6 +87,7 @@ def kaydet(veri, dosya_yolu):
             f"Kaydedilemedi: {dosya_yolu}",
             kod="10b",
         ) from hata
+
 
 def nesneye_cevir(ham_veri):
     """JSON'dan okunan sözlüğü servisin verisine (nesnelere) çevirir.
@@ -186,16 +188,20 @@ def nesneye_cevir(ham_veri):
         for mal_kabul_kalem_sozlugu in mal_kabul_sozlugu["mal_kabul_kalemleri"]:
             karantinalar = []
             for neden_sozlugu in mal_kabul_kalem_sozlugu["karantinalar"]:
-                karantinalar.append(NedenliMiktar(
-                    neden=neden_sozlugu["neden"],
-                    miktar=Decimal(neden_sozlugu["miktar"]),
-                ))
+                karantinalar.append(
+                    NedenliMiktar(
+                        neden=neden_sozlugu["neden"],
+                        miktar=Decimal(neden_sozlugu["miktar"]),
+                    )
+                )
             kapida_redler = []
             for neden_sozlugu in mal_kabul_kalem_sozlugu["kapida_redler"]:
-                kapida_redler.append(NedenliMiktar(
-                    neden=neden_sozlugu["neden"],
-                    miktar=Decimal(neden_sozlugu["miktar"]),
-                ))
+                kapida_redler.append(
+                    NedenliMiktar(
+                        neden=neden_sozlugu["neden"],
+                        miktar=Decimal(neden_sozlugu["miktar"]),
+                    )
+                )
             mal_kabul_kalemi = MalKabulKalemi(
                 kalem_no=mal_kabul_kalem_sozlugu["kalem_no"],
                 siparis_kalem_no=mal_kabul_kalem_sozlugu["siparis_kalem_no"],
@@ -271,7 +277,6 @@ def nesneye_cevir(ham_veri):
         faturalar.append(fatura)
     yeni["faturalar"] = faturalar
 
-    
     karantina_kararlari = []
     for karar_sozlugu in ham_veri["karantina_kararlari"]:
         karantina_karari = KarantinaKarari(
@@ -412,8 +417,13 @@ def bos_veri_olustur():
     return {
         "veri_surumu": VERI_SURUMU,
         "sayaclar": {
-            "TED": 0, "SAS": 0, "MKB": 0, "FTR": 0,
-            "TLP": 0, "TKL": 0, "ODM": 0,
+            "TED": 0,
+            "SAS": 0,
+            "MKB": 0,
+            "FTR": 0,
+            "TLP": 0,
+            "TKL": 0,
+            "ODM": 0,
         },
         "tedarikciler": [],
         "siparisler": [],
@@ -424,6 +434,7 @@ def bos_veri_olustur():
         "teklifler": [],
         "odemeler": [],
     }
+
 
 def surum_1den_2ye(ham_veri):
     """Sürüm 1 veri dosyasını sürüm 2 şekline getirir (v1b, E120, E131).
@@ -476,7 +487,7 @@ def yukle(dosya_yolu):
             veri sürümü uyumsuzsa (10d).
     """
     try:
-        with open(dosya_yolu, "r", encoding="utf-8") as dosya:
+        with open(dosya_yolu, encoding="utf-8") as dosya:
             ham_veri = json.load(dosya)
     except FileNotFoundError:
         return bos_veri_olustur()
@@ -495,65 +506,3 @@ def yukle(dosya_yolu):
             kod="10c",
         ) from hata
     return veri
-
-
-if __name__ == "__main__":
-    print("--- kaydet → yukle (aynı veri geri gelir) ---")
-    tolerans = ToleransKopyasi(
-        fazla_teslimat_yuzde=Decimal("10"),
-        fazla_teslimat_tl=Decimal("1000"),
-        asiri_sinir_yuzde=Decimal("25"),
-        asiri_sinir_tl=Decimal("5000"),
-        fiyat_ust_yuzde=Decimal("5"),
-        fiyat_ust_tl=Decimal("500"),
-        fiyat_alt_yuzde=Decimal("10"),
-        fiyat_alt_tl=Decimal("1000"),
-        kucuk_fark_esigi=Decimal("10"),
-    )
-    kalem = SiparisKalemi(
-        kalem_no=10, malzeme_adi="Defter", miktar=Decimal("100"), birim="adet",
-        birim_fiyat=Decimal("50"), kategori="SARF", tolerans=tolerans,
-    )
-    siparis = Siparis(
-        siparis_no="SAS-0001", tedarikci_kodu="TED-0001",
-        siparis_kalemleri=[kalem], kayit_tarihi="2026-11-02",
-    )
-    veri = bos_veri_olustur()
-    veri["sayaclar"]["TED"] = 1
-    veri["sayaclar"]["SAS"] = 1
-    veri["tedarikciler"] = [Tedarikci("TED-0001", "ABC Kırtasiye")]
-    veri["siparisler"] = [siparis]
-    kaydet(veri, "test_veri.json")
-    print(yukle("test_veri.json") == veri)  # True
-
-    print("--- sürüm 1 dosyası dönüştürülerek açılır ---")
-    surum_1_metni = (
-        '{"veri_surumu": 1, "sayaclar": {"TED": 0, "SAS": 0, "MKB": 0, "FTR": 0}, '
-        '"tedarikciler": [], "siparisler": [], "mal_kabuller": [], '
-        '"faturalar": [], "karantina_kararlari": []}'
-    )
-    with open("test_veri.json", "w", encoding="utf-8") as dosya:
-        dosya.write(surum_1_metni)
-    donusen = yukle("test_veri.json")
-    print(donusen["veri_surumu"], donusen["sayaclar"], donusen["talepler"])
-    # 2 {'TED': 0, 'SAS': 0, 'MKB': 0, 'FTR': 0, 'TLP': 0, 'TKL': 0, 'ODM': 0} []
-
-    print("--- hata yolları ---")
-    denemeler = [
-        ("bozuk JSON (10a)", "{ bozuk"),
-        ("yapısı bozuk (10c)", '{"veri_surumu": 1}'),
-        ("programdan yeni sürüm 3 (10d)", '{"veri_surumu": 3}'),
-    ]
-    for ad, icerik in denemeler:
-        with open("test_veri.json", "w", encoding="utf-8") as dosya:
-            dosya.write(icerik)
-        try:
-            yukle("test_veri.json")
-            print(f"{ad}: hata gelmedi (KALDI)")
-        except DepolamaError as hata:
-            print(f"{ad}: {hata}")
-    try:
-        kaydet(bos_veri_olustur(), "olmayan_klasor/deneme.json")
-    except DepolamaError as hata:
-        print(f"yazılamayan dosya (10b): {hata}")
-    print(yukle("olmayan_dosya.json")["sayaclar"])  # dosya yok → sayaçlar 0

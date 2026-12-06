@@ -1,7 +1,7 @@
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from satin_alma.hatalar import GecersizGirisError
 from satin_alma.ayarlar import ISKONTO_TURLERI
+from satin_alma.hatalar import GecersizGirisError
 
 
 def tutara_cevir(metin):
@@ -55,9 +55,7 @@ def tutara_cevir(metin):
             f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
             kod="25a",
         )
-    if len(gruplar) > 1 and (
-        not 1 <= len(gruplar[0]) <= 3 or not gruplar[0].isdigit()
-    ):
+    if len(gruplar) > 1 and (not 1 <= len(gruplar[0]) <= 3 or not gruplar[0].isdigit()):
         raise GecersizGirisError(
             f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
             kod="25a",
@@ -149,28 +147,3 @@ def iskontoyu_dogrula(birim_fiyat, iskonto_turu, iskonto_degeri):
             "birim fiyat hariç)",
             kod="13a",
         )
-
-
-if __name__ == "__main__":
-    denemeler = [
-        (Decimal("100"), "ORAN", Decimal("0"), "geçerli"),
-        (Decimal("100"), "ORAN", Decimal("99.99"), "geçerli"),
-        (Decimal("100"), "ORAN", Decimal("100"), "hata"),
-        (Decimal("100"), "ORAN", Decimal("-5"), "hata"),
-        (Decimal("100"), "TUTAR", Decimal("0"), "geçerli"),
-        (Decimal("100"), "TUTAR", Decimal("99.99"), "geçerli"),
-        (Decimal("100"), "TUTAR", Decimal("100"), "hata"),
-        (Decimal("100"), "TUTAR", Decimal("120"), "hata"),
-        (Decimal("100"), "YUZDE", Decimal("10"), "hata"),
-        (Decimal("100"), "oran", Decimal("10"), "hata"),
-    ]
-    for fiyat, tur, deger, beklenen in denemeler:
-        try:
-            iskontoyu_dogrula(fiyat, tur, deger)
-            sonuc = "geçerli"
-            mesaj = ""
-        except GecersizGirisError as hata:
-            sonuc = "hata"
-            mesaj = str(hata)
-        durum = "GEÇTİ" if sonuc == beklenen else "KALDI"
-        print(f"{durum}: {fiyat} {tur} {deger} → {sonuc} {mesaj}")

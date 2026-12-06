@@ -20,7 +20,7 @@ class SatinAlmaError(Exception):
     def __init__(self, mesaj, kod):
         super().__init__(mesaj)
         self.kod = kod
-        
+
 
 class GecersizGirisError(SatinAlmaError):
     """Girilen değer geçersiz ya da eksik."""
@@ -36,17 +36,3 @@ class IslemYapilamazError(SatinAlmaError):
 
 class DepolamaError(SatinAlmaError):
     """Veri dosyası okunamadı ya da yazılamadı."""
-
-
-if __name__ == "__main__":
-    try:
-        raise IslemYapilamazError("Sipariş zaten onaylı", kod="3b")
-    except SatinAlmaError as hata:
-        print(f"Yakalanan hata: {hata}")
-        print(f"Hata kodu: {hata.kod}")
-        print(type(hata))
-
-    try:
-        raise GecersizGirisError("Ad boş")
-    except TypeError as hata:
-        print(f"Kodsuz hata kurulamaz: {hata}")

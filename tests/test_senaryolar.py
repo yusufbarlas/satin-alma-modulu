@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from satin_alma.depolama import bos_veri_olustur, kaydet
+from satin_alma.depolama import bos_veri_olustur, kaydet, yukle
 from satin_alma.hatalar import (
     DepolamaError,
     GecersizGirisError,
@@ -68,39 +68,96 @@ def baslangic_verisini_kur(dosya_yolu):
     )
     test_tarihi = "2026-11-02"
 
-    siparis = servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "A4 kağıt", "miktar": Decimal("10"), "birim": "adet",
-         "birim_fiyat": Decimal("100"), "kategori": "SARF"},
-        {"malzeme_adi": "Toner", "miktar": Decimal("4"), "birim": "adet",
-         "birim_fiyat": Decimal("250"), "kategori": "SARF"},
-    ], tolerans=sarf_tolerans, tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "A4 kağıt",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("100"),
+                "kategori": "SARF",
+            },
+            {
+                "malzeme_adi": "Toner",
+                "miktar": Decimal("4"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("250"),
+                "kategori": "SARF",
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(siparis.siparis_no)
 
-    siparis = servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "Un", "miktar": Decimal("100"), "birim": "kg",
-         "birim_fiyat": Decimal("20"), "kategori": "SARF"},
-    ], tolerans=sarf_tolerans, tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "Un",
+                "miktar": Decimal("100"),
+                "birim": "kg",
+                "birim_fiyat": Decimal("20"),
+                "kategori": "SARF",
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(siparis.siparis_no)
 
-    siparis = servis.siparis_ac("TED-0002", [
-        {"malzeme_adi": "Dizüstü bilgisayar", "miktar": Decimal("5"), "birim": "adet",
-         "birim_fiyat": Decimal("10000"), "kategori": "STRATEJIK"},
-    ], tolerans=stratejik_tolerans, tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "malzeme_adi": "Dizüstü bilgisayar",
+                "miktar": Decimal("5"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("10000"),
+                "kategori": "STRATEJIK",
+            },
+        ],
+        tolerans=stratejik_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(siparis.siparis_no)
 
-    siparis = servis.siparis_ac("TED-0002", [
-        {"malzeme_adi": "Kurşun kalem", "miktar": Decimal("1000"), "birim": "adet",
-         "birim_fiyat": Decimal("0.50"), "kategori": "SARF",
-         "iskonto_turu": "ORAN", "iskonto_degeri": Decimal("10"),
-         "miktar_tavani": Decimal("50")},
-    ], tolerans=sarf_tolerans, tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "malzeme_adi": "Kurşun kalem",
+                "miktar": Decimal("1000"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("0.50"),
+                "kategori": "SARF",
+                "iskonto_turu": "ORAN",
+                "iskonto_degeri": Decimal("10"),
+                "miktar_tavani": Decimal("50"),
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(siparis.siparis_no)
 
-    siparis = servis.siparis_ac("TED-0002", [
-        {"malzeme_adi": "Dosya", "miktar": Decimal("3"), "birim": "adet",
-         "birim_fiyat": Decimal("33.33"), "kategori": "SARF",
-         "iskonto_turu": "ORAN", "iskonto_degeri": Decimal("7")},
-    ], tolerans=sarf_tolerans, tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "malzeme_adi": "Dosya",
+                "miktar": Decimal("3"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("33.33"),
+                "kategori": "SARF",
+                "iskonto_turu": "ORAN",
+                "iskonto_degeri": Decimal("7"),
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(siparis.siparis_no)
 
     return servis
@@ -116,25 +173,49 @@ def test_a1(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet(siparis_no="SAS-0001", kalemler=[
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        siparis_no="SAS-0001",
+        kalemler=[
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
 
     kaydedilen_fatura = servis.fatura_kaydet(
-        siparis_no="SAS-0001", tedarikci_fatura_no="F-1001", kalemler=[
-            {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-             "birim_fiyat": Decimal("100")},
-            {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-             "birim_fiyat": Decimal("250")},
-        ], tarih=test_tarihi)
+        siparis_no="SAS-0001",
+        tedarikci_fatura_no="F-1001",
+        kalemler=[
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_fatura.bloke_neden_kodlari == []
-    assert kaydedilen_fatura.fatura_kalemleri[0].mal_kabul_dagitimi[0].mal_kabul_no == "MKB-0001"
-    assert kaydedilen_fatura.fatura_kalemleri[0].mal_kabul_dagitimi[0].miktar == Decimal("10")
-    assert kaydedilen_fatura.fatura_kalemleri[1].mal_kabul_dagitimi[0].mal_kabul_no == "MKB-0001"
-    assert kaydedilen_fatura.fatura_kalemleri[1].mal_kabul_dagitimi[0].miktar == Decimal("4")
+    assert (
+        kaydedilen_fatura.fatura_kalemleri[0].mal_kabul_dagitimi[0].mal_kabul_no
+        == "MKB-0001"
+    )
+    assert kaydedilen_fatura.fatura_kalemleri[0].mal_kabul_dagitimi[
+        0
+    ].miktar == Decimal("10")
+    assert (
+        kaydedilen_fatura.fatura_kalemleri[1].mal_kabul_dagitimi[0].mal_kabul_no
+        == "MKB-0001"
+    )
+    assert kaydedilen_fatura.fatura_kalemleri[1].mal_kabul_dagitimi[
+        0
+    ].miktar == Decimal("4")
 
 
 def test_a2(tmp_path):
@@ -146,16 +227,31 @@ def test_a2(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("103")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("103"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["FIYAT_YUKSEK"]
@@ -165,16 +261,31 @@ def test_a3(tmp_path):
     """A3 — miktar fazla: 8 kabul edildi, 10 faturalandı → MIKTAR_FAZLA (E25, R1)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("8")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("8")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["MIKTAR_FAZLA"]
@@ -189,19 +300,35 @@ def test_a4(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("103")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("103"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
-    servis.serbest_birak(kaydedilen_fatura.fatura_no, "FIYAT_FARKI_ONAYLANDI",
-                         tarih=test_tarihi)
+    servis.serbest_birak(
+        kaydedilen_fatura.fatura_no, "FIYAT_FARKI_ONAYLANDI", tarih=test_tarihi
+    )
 
     assert kaydedilen_fatura.durum == "SERBEST"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["FIYAT_YUKSEK"]
@@ -217,24 +344,50 @@ def test_a5(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    reddedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("103")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    reddedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("103"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     servis.reddet(reddedilen_fatura.fatura_no, "FIYAT_HATALI", tarih=test_tarihi)
-    yeni_fatura = servis.fatura_kaydet("SAS-0001", "F-1002", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    yeni_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1002",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert reddedilen_fatura.durum == "REDDEDILDI"
     assert reddedilen_fatura.karar_gerekcesi == "FIYAT_HATALI"
@@ -252,20 +405,35 @@ def test_a6(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ESLESME_BEKLIYOR"
     assert kaydedilen_fatura.bloke_neden_kodlari == []
 
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_fatura.bloke_neden_kodlari == []
@@ -279,13 +447,25 @@ def test_b1(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("102.00")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("102.00"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_fatura.bloke_neden_kodlari == []
@@ -295,13 +475,25 @@ def test_b2(tmp_path):
     """B2 — 1 kuruş üstü: izin 2 TL, fatura 102,01 → FIYAT_YUKSEK (E33)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("102.01")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("102.01"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["FIYAT_YUKSEK"]
@@ -311,13 +503,25 @@ def test_b3(tmp_path):
     """B3 — düşük fiyat: izin 2 TL, fatura 97,99 → FIYAT_DUSUK (E29, E39)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("97.99")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("97.99"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["FIYAT_DUSUK"]
@@ -330,13 +534,25 @@ def test_b4(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0004", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("1000")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0004", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("1000"),
-         "birim_fiyat": Decimal("0.46")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0004",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("1000")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0004",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("1000"),
+                "birim_fiyat": Decimal("0.46"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_fatura.bloke_neden_kodlari == []
@@ -346,13 +562,25 @@ def test_b5(tmp_path):
     """B5 — TL tavanı belirler: izin 50 TL ÷ 5 = 10, fatura 10.011 (E33)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0003", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("5")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0003", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("5"),
-         "birim_fiyat": Decimal("10011")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0003",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("5")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0003",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("5"),
+                "birim_fiyat": Decimal("10011"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["FIYAT_YUKSEK"]
@@ -377,18 +605,40 @@ def test_b6(tmp_path):
         fiyat_alt_tl=None,
         kucuk_fark_esigi=Decimal("10"),
     )
-    siparis = servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "A4 kağıt", "miktar": Decimal("10"), "birim": "adet",
-         "birim_fiyat": Decimal("100"), "kategori": "SARF"},
-    ], tolerans=alt_siniri_bos_tolerans, tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "A4 kağıt",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("100"),
+                "kategori": "SARF",
+            },
+        ],
+        tolerans=alt_siniri_bos_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(siparis.siparis_no)
-    servis.mal_kabul_kaydet(siparis.siparis_no, [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet(siparis.siparis_no, "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("90")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        siparis.siparis_no,
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        siparis.siparis_no,
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("90"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_fatura.bloke_neden_kodlari == []
@@ -401,13 +651,25 @@ def test_b7(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0004", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("1000")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0004", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("1000"),
-         "birim_fiyat": Decimal("0.45")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0004",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("1000")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0004",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("1000"),
+                "birim_fiyat": Decimal("0.45"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_fatura.bloke_neden_kodlari == []
@@ -421,13 +683,25 @@ def test_b8(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
-    eski_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("101.50")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
+    eski_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("101.50"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     yeni_tolerans = ToleransKopyasi(
         fazla_teslimat_yuzde=Decimal("10"),
@@ -440,18 +714,40 @@ def test_b8(tmp_path):
         fiyat_alt_tl=Decimal("100"),
         kucuk_fark_esigi=Decimal("10"),
     )
-    yeni_siparis = servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "A4 kağıt", "miktar": Decimal("10"), "birim": "adet",
-         "birim_fiyat": Decimal("100"), "kategori": "SARF"},
-    ], tolerans=yeni_tolerans, tarih=test_tarihi)
+    yeni_siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "A4 kağıt",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("100"),
+                "kategori": "SARF",
+            },
+        ],
+        tolerans=yeni_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(yeni_siparis.siparis_no)
-    servis.mal_kabul_kaydet(yeni_siparis.siparis_no, [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
-    yeni_fatura = servis.fatura_kaydet(yeni_siparis.siparis_no, "F-1002", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("101.50")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        yeni_siparis.siparis_no,
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
+    yeni_fatura = servis.fatura_kaydet(
+        yeni_siparis.siparis_no,
+        "F-1002",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("101.50"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert eski_fatura.durum == "ONAYLANDI"
     assert yeni_fatura.durum == "BLOKE"
@@ -462,16 +758,31 @@ def test_b9(tmp_path):
     """B9 — kalem yer değiştirme: k10 250, k20 100 faturalanır (E29)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("250")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("100")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("250"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("100"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["FIYAT_YUKSEK", "FIYAT_DUSUK"]
@@ -484,14 +795,27 @@ def test_b10(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0005", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("3")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0005", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("3"),
-         "birim_fiyat": Decimal("33.33"),
-         "iskonto_turu": "ORAN", "iskonto_degeri": Decimal("7")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0005",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("3")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0005",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("3"),
+                "birim_fiyat": Decimal("33.33"),
+                "iskonto_turu": "ORAN",
+                "iskonto_degeri": Decimal("7"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_fatura.fatura_kalemleri[0].tutar() == Decimal("92.99")
@@ -517,19 +841,40 @@ def test_b11(tmp_path):
         fiyat_alt_tl=Decimal("0"),
         kucuk_fark_esigi=Decimal("10"),
     )
-    siparis = servis.siparis_ac("TED-0002", [
-        {"malzeme_adi": "Dizüstü bilgisayar", "miktar": Decimal("5"),
-         "birim": "adet", "birim_fiyat": Decimal("10000"),
-         "kategori": "STRATEJIK"},
-    ], tolerans=sifir_alt_tolerans, tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "malzeme_adi": "Dizüstü bilgisayar",
+                "miktar": Decimal("5"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("10000"),
+                "kategori": "STRATEJIK",
+            },
+        ],
+        tolerans=sifir_alt_tolerans,
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(siparis.siparis_no)
-    servis.mal_kabul_kaydet(siparis.siparis_no, [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("5")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet(siparis.siparis_no, "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("5"),
-         "birim_fiyat": Decimal("9997")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        siparis.siparis_no,
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("5")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        siparis.siparis_no,
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("5"),
+                "birim_fiyat": Decimal("9997"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["FIYAT_DUSUK"]
@@ -544,11 +889,17 @@ def test_c1(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("11")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("11")},
+        ],
+        tarih=test_tarihi,
+    )
 
-    assert mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0].kabul_edilen_miktar == Decimal("11")
+    assert mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[
+        0
+    ].kabul_edilen_miktar == Decimal("11")
     assert mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0].karantinalar == []
     assert mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0].kapida_redler == []
     assert mal_kabul_sonucu.kova_sonuclari[10].belirleyici_sinir == "YUZDE"
@@ -562,9 +913,13 @@ def test_c2(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("12")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("12")},
+        ],
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
@@ -582,9 +937,14 @@ def test_c3(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
-    ], tir_kapida=True, tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
+        ],
+        tir_kapida=True,
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
@@ -604,9 +964,14 @@ def test_c4(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
-    ], tir_kapida=False, tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
+        ],
+        tir_kapida=False,
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
@@ -625,9 +990,13 @@ def test_c5(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0004", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("1080")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0004",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("1080")},
+        ],
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("1050")
@@ -644,9 +1013,13 @@ def test_c6(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0002", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("112.5")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0002",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("112.5")},
+        ],
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("110")
@@ -665,17 +1038,29 @@ def test_c7(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
-    ], tir_kapida=False, tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
+        ],
+        tir_kapida=False,
+        tarih=test_tarihi,
+    )
 
     karantina_karari = servis.karantina_karari_ver(
-        mal_kabul_sonucu.mal_kabul.mal_kabul_no, 10, "IADE", Decimal("3"),
-        "FAZLA_KABUL_EDILMEDI", tarih=test_tarihi)
+        mal_kabul_sonucu.mal_kabul.mal_kabul_no,
+        10,
+        "IADE",
+        Decimal("3"),
+        "FAZLA_KABUL_EDILMEDI",
+        tarih=test_tarihi,
+    )
 
     assert karantina_karari.miktar == Decimal("3")
     assert servis.karantinadakileri_listele()[0].kalan_miktar() == Decimal("1")
-    assert mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0].karantina_miktari() == Decimal("4")
+    assert mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[
+        0
+    ].karantina_miktari() == Decimal("4")
 
 
 def test_c8(tmp_path):
@@ -686,9 +1071,14 @@ def test_c8(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("13")},
-    ], tir_kapida=True, tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("13")},
+        ],
+        tir_kapida=True,
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
@@ -706,17 +1096,35 @@ def test_c9(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10"),
-         "yanlis_urun_miktari": Decimal("2")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "gelen_miktar": Decimal("10"),
+                "yanlis_urun_miktari": Decimal("2"),
+            },
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("8")
@@ -735,10 +1143,14 @@ def test_c10(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("5")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("5")},
+        ],
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[1]
 
     assert mal_kabul_kalemi.siparis_kalem_no == 20
@@ -757,20 +1169,36 @@ def test_d1(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError):
-        servis.mal_kabul_iptal_et(mal_kabul_sonucu.mal_kabul.mal_kabul_no,
-                                  "MUKERRER_GIRIS", tarih=test_tarihi)
+        servis.mal_kabul_iptal_et(
+            mal_kabul_sonucu.mal_kabul.mal_kabul_no, "MUKERRER_GIRIS", tarih=test_tarihi
+        )
     assert mal_kabul_sonucu.mal_kabul.iptal_bilgisi.iptal_edildi is False
 
 
@@ -783,25 +1211,52 @@ def test_d2(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    yanlis_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("110")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    yanlis_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("110"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
-    servis.fatura_iptal_et(yanlis_fatura.fatura_no,
-                           "MIKTAR_FIYAT_YANLIS_GIRILDI", tarih=test_tarihi)
-    dogru_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.fatura_iptal_et(
+        yanlis_fatura.fatura_no, "MIKTAR_FIYAT_YANLIS_GIRILDI", tarih=test_tarihi
+    )
+    dogru_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert yanlis_fatura.iptal_bilgisi.iptal_edildi is True
     assert yanlis_fatura.iptal_bilgisi.iptal_tarihi == test_tarihi
@@ -817,12 +1272,23 @@ def test_d3(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError):
         servis.siparis_iptal_et("SAS-0001", "VAZGECILDI", tarih=test_tarihi)
@@ -836,16 +1302,31 @@ def test_d4(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("8")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("8"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("8")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("8"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     siparis_kalemi = servis.siparis_bul("SAS-0001").siparis_kalemleri[0]
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
@@ -862,15 +1343,25 @@ def test_d5(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
-    servis.reddet(kaydedilen_fatura.fatura_no, "MAL_TESLIM_EDILMEDI",
-                  tarih=test_tarihi)
+    servis.reddet(kaydedilen_fatura.fatura_no, "MAL_TESLIM_EDILMEDI", tarih=test_tarihi)
     servis.siparis_iptal_et("SAS-0001", "VAZGECILDI", tarih=test_tarihi)
     siparis = servis.siparis_bul("SAS-0001")
 
@@ -887,20 +1378,38 @@ def test_d6(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("8")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("8")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     servis.reddet(kaydedilen_fatura.fatura_no, "MIKTAR_HATALI", tarih=test_tarihi)
-    servis.mal_kabul_iptal_et(mal_kabul_sonucu.mal_kabul.mal_kabul_no,
-                              "MIKTAR_YANLIS_GIRILDI", tarih=test_tarihi)
+    servis.mal_kabul_iptal_et(
+        mal_kabul_sonucu.mal_kabul.mal_kabul_no,
+        "MIKTAR_YANLIS_GIRILDI",
+        tarih=test_tarihi,
+    )
 
     assert mal_kabul_sonucu.mal_kabul.iptal_bilgisi.iptal_edildi is True
     assert mal_kabul_sonucu.mal_kabul.iptal_bilgisi.iptal_tarihi == test_tarihi
@@ -914,16 +1423,27 @@ def test_d7(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    mal_kabul_sonucu = servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
-    ], tir_kapida=False, tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
+        ],
+        tir_kapida=False,
+        tarih=test_tarihi,
+    )
     servis.karantina_karari_ver(
-        mal_kabul_sonucu.mal_kabul.mal_kabul_no, 10, "IADE", Decimal("3"),
-        "FAZLA_KABUL_EDILMEDI", tarih=test_tarihi)
+        mal_kabul_sonucu.mal_kabul.mal_kabul_no,
+        10,
+        "IADE",
+        Decimal("3"),
+        "FAZLA_KABUL_EDILMEDI",
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError):
-        servis.mal_kabul_iptal_et(mal_kabul_sonucu.mal_kabul.mal_kabul_no,
-                                  "MUKERRER_GIRIS", tarih=test_tarihi)
+        servis.mal_kabul_iptal_et(
+            mal_kabul_sonucu.mal_kabul.mal_kabul_no, "MUKERRER_GIRIS", tarih=test_tarihi
+        )
     assert mal_kabul_sonucu.mal_kabul.iptal_bilgisi.iptal_edildi is False
 
 
@@ -935,22 +1455,45 @@ def test_e1(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError, match="FTR-0001"):
-        servis.fatura_kaydet("SAS-0002", "F-1001", [
-            {"siparis_kalem_no": 10, "miktar": Decimal("100"),
-             "birim_fiyat": Decimal("20")},
-        ], tarih=test_tarihi)
+        servis.fatura_kaydet(
+            "SAS-0002",
+            "F-1001",
+            [
+                {
+                    "siparis_kalem_no": 10,
+                    "miktar": Decimal("100"),
+                    "birim_fiyat": Decimal("20"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert len(servis.faturalar) == 1
 
 
@@ -958,22 +1501,45 @@ def test_e2(tmp_path):
     """E2 — ikinci aktif fatura: v1a'da siparişe tek aktif fatura (5c, E2)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError):
-        servis.fatura_kaydet("SAS-0001", "F-1002", [
-            {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-             "birim_fiyat": Decimal("100")},
-        ], tarih=test_tarihi)
+        servis.fatura_kaydet(
+            "SAS-0001",
+            "F-1002",
+            [
+                {
+                    "siparis_kalem_no": 10,
+                    "miktar": Decimal("10"),
+                    "birim_fiyat": Decimal("100"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert len(servis.faturalar) == 1
 
 
@@ -983,11 +1549,20 @@ def test_e3(tmp_path):
     test_tarihi = "2026-11-02"
 
     with pytest.raises(GecersizGirisError):
-        servis.fatura_kaydet("SAS-0001", "F-1001", [
-            {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-             "birim_fiyat": Decimal("100"),
-             "iskonto_turu": "ORAN", "iskonto_degeri": Decimal("100")},
-        ], tarih=test_tarihi)
+        servis.fatura_kaydet(
+            "SAS-0001",
+            "F-1001",
+            [
+                {
+                    "siparis_kalem_no": 10,
+                    "miktar": Decimal("10"),
+                    "birim_fiyat": Decimal("100"),
+                    "iskonto_turu": "ORAN",
+                    "iskonto_degeri": Decimal("100"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert servis.faturalar == {}
 
 
@@ -995,16 +1570,31 @@ def test_e4(tmp_path):
     """E4 — miktarı 0 olan kalem: oluşturulmaz, fatura tek kalemle onaylanır (E10)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("0"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("0"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert len(kaydedilen_fatura.fatura_kalemleri) == 1
     assert kaydedilen_fatura.fatura_kalemleri[0].siparis_kalem_no == 10
@@ -1015,20 +1605,36 @@ def test_e5(tmp_path):
     """E5 — DIGER seçildi, not boş: fatura iptal edilmez (12a, E28)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(GecersizGirisError):
-        servis.fatura_iptal_et(kaydedilen_fatura.fatura_no, "DIGER", notu="",
-                               tarih=test_tarihi)
+        servis.fatura_iptal_et(
+            kaydedilen_fatura.fatura_no, "DIGER", notu="", tarih=test_tarihi
+        )
     assert kaydedilen_fatura.iptal_bilgisi.iptal_edildi is False
 
 
@@ -1036,20 +1642,36 @@ def test_e6(tmp_path):
     """E6 — onaylı faturayı serbest bırakma: sadece BLOKE serbest bırakılır (7b)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError):
-        servis.serbest_birak(kaydedilen_fatura.fatura_no,
-                             "FIYAT_FARKI_ONAYLANDI", tarih=test_tarihi)
+        servis.serbest_birak(
+            kaydedilen_fatura.fatura_no, "FIYAT_FARKI_ONAYLANDI", tarih=test_tarihi
+        )
     assert kaydedilen_fatura.durum == "ONAYLANDI"
 
 
@@ -1060,16 +1682,31 @@ def test_e7(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("103")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("103"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     servis.reddet(kaydedilen_fatura.fatura_no, "FIYAT_HATALI", tarih=test_tarihi)
 
     with pytest.raises(IslemYapilamazError):
@@ -1083,10 +1720,17 @@ def test_e8(tmp_path):
     test_tarihi = "2026-11-02"
 
     with pytest.raises(GecersizGirisError):
-        servis.mal_kabul_kaydet("SAS-0001", [
-            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10"),
-             "yanlis_urun_miktari": Decimal("12")},
-        ], tarih=test_tarihi)
+        servis.mal_kabul_kaydet(
+            "SAS-0001",
+            [
+                {
+                    "siparis_kalem_no": 10,
+                    "gelen_miktar": Decimal("10"),
+                    "yanlis_urun_miktari": Decimal("12"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert servis.mal_kabuller == {}
     assert servis.sayaclar["MKB"] == 0
 
@@ -1097,10 +1741,19 @@ def test_e9(tmp_path):
     test_tarihi = "2026-11-02"
 
     with pytest.raises(GecersizGirisError):
-        servis.siparis_ac("TED-0001", [
-            {"malzeme_adi": "Çelik sac", "miktar": Decimal("10"), "birim": "adet",
-             "birim_fiyat": Decimal("100"), "kategori": "HAMMADDE"},
-        ], tarih=test_tarihi)
+        servis.siparis_ac(
+            "TED-0001",
+            [
+                {
+                    "malzeme_adi": "Çelik sac",
+                    "miktar": Decimal("10"),
+                    "birim": "adet",
+                    "birim_fiyat": Decimal("100"),
+                    "kategori": "HAMMADDE",
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert len(servis.siparisler) == 5
     assert servis.sayaclar["SAS"] == 5
 
@@ -1111,11 +1764,20 @@ def test_e10(tmp_path):
     test_tarihi = "2026-11-02"
 
     with pytest.raises(GecersizGirisError):
-        servis.siparis_ac("TED-0001", [
-            {"malzeme_adi": "A4 kağıt", "miktar": Decimal("10"), "birim": "adet",
-             "birim_fiyat": Decimal("100"), "kategori": "SARF",
-             "miktar_tavani": Decimal("-5")},
-        ], tarih=test_tarihi)
+        servis.siparis_ac(
+            "TED-0001",
+            [
+                {
+                    "malzeme_adi": "A4 kağıt",
+                    "miktar": Decimal("10"),
+                    "birim": "adet",
+                    "birim_fiyat": Decimal("100"),
+                    "kategori": "SARF",
+                    "miktar_tavani": Decimal("-5"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert len(servis.siparisler) == 5
     assert servis.sayaclar["SAS"] == 5
 
@@ -1127,20 +1789,36 @@ def test_e11(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("103")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("103"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(GecersizGirisError):
-        servis.serbest_birak(kaydedilen_fatura.fatura_no, "DIGER", notu="",
-                             tarih=test_tarihi)
+        servis.serbest_birak(
+            kaydedilen_fatura.fatura_no, "DIGER", notu="", tarih=test_tarihi
+        )
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.karar_gerekcesi is None
 
@@ -1155,10 +1833,14 @@ def test_e12(tmp_path):
     test_tarihi = "2026-11-02"
 
     with pytest.raises(GecersizGirisError, match="iki kez"):
-        servis.mal_kabul_kaydet("SAS-0001", [
-            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("11")},
-            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("11")},
-        ], tarih=test_tarihi)
+        servis.mal_kabul_kaydet(
+            "SAS-0001",
+            [
+                {"siparis_kalem_no": 10, "gelen_miktar": Decimal("11")},
+                {"siparis_kalem_no": 10, "gelen_miktar": Decimal("11")},
+            ],
+            tarih=test_tarihi,
+        )
     assert servis.mal_kabuller == {}
     assert servis.sayaclar["MKB"] == 0
 
@@ -1171,45 +1853,84 @@ def test_e13(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(GecersizGirisError, match="iki kez"):
-        servis.fatura_kaydet("SAS-0001", "F-1001", [
-            {"siparis_kalem_no": 10, "miktar": Decimal("5"),
-             "birim_fiyat": Decimal("104")},
-            {"siparis_kalem_no": 10, "miktar": Decimal("5"),
-             "birim_fiyat": Decimal("104")},
-        ], tarih=test_tarihi)
+        servis.fatura_kaydet(
+            "SAS-0001",
+            "F-1001",
+            [
+                {
+                    "siparis_kalem_no": 10,
+                    "miktar": Decimal("5"),
+                    "birim_fiyat": Decimal("104"),
+                },
+                {
+                    "siparis_kalem_no": 10,
+                    "miktar": Decimal("5"),
+                    "birim_fiyat": Decimal("104"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert servis.faturalar == {}
     assert servis.sayaclar["FTR"] == 0
 
 
 def test_e14(tmp_path):
-    """E14 — mükerrer fatura, farklı yazım: boşluk ve harf farkı yok sayılır (14a, E126).
+    """E14 — mükerrer fatura: boşluk ve harf farkı yok sayılır (14a, E126).
 
+    Farklı yazım aynı fatura sayılır.
     " f-1001" girilen fatura "F-1001" olarak saklanır. SAS-0002 de
     TED-0001'in; "F-1001 " ile girilen fatura reddedilir.
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", " f-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        " f-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError, match="FTR-0001"):
-        servis.fatura_kaydet("SAS-0002", "F-1001 ", [
-            {"siparis_kalem_no": 10, "miktar": Decimal("100"),
-             "birim_fiyat": Decimal("20")},
-        ], tarih=test_tarihi)
+        servis.fatura_kaydet(
+            "SAS-0002",
+            "F-1001 ",
+            [
+                {
+                    "siparis_kalem_no": 10,
+                    "miktar": Decimal("100"),
+                    "birim_fiyat": Decimal("20"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert kaydedilen_fatura.tedarikci_fatura_no == "F-1001"
     assert len(servis.faturalar) == 1
 
@@ -1222,14 +1943,27 @@ def test_e15(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    yeni_siparis = servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "Zımba", "miktar": Decimal("15"), "birim": "Adet ",
-         "birim_fiyat": Decimal("10"), "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    yeni_siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "Zımba",
+                "miktar": Decimal("15"),
+                "birim": "Adet ",
+                "birim_fiyat": Decimal("10"),
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
     servis.siparis_onayla(yeni_siparis.siparis_no)
-    mal_kabul_sonucu = servis.mal_kabul_kaydet(yeni_siparis.siparis_no, [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("17")},
-    ], tarih=test_tarihi)
+    mal_kabul_sonucu = servis.mal_kabul_kaydet(
+        yeni_siparis.siparis_no,
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("17")},
+        ],
+        tarih=test_tarihi,
+    )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
     assert yeni_siparis.siparis_kalemleri[0].birim == "adet"
@@ -1237,6 +1971,7 @@ def test_e15(tmp_path):
     assert mal_kabul_kalemi.karantinalar == [
         NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("1")),
     ]
+
 
 def test_f1(tmp_path):
     """F1 — kapat-aç: kaydedilen belgeler ve sayaçlar dosyadan geri gelir.
@@ -1248,22 +1983,46 @@ def test_f1(tmp_path):
     veri_dosyasi = tmp_path / "veri.json"
     servis = baslangic_verisini_kur(veri_dosyasi)
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)
-    yeni_siparis = yeni_servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "A4 kağıt", "miktar": Decimal("1"), "birim": "adet",
-         "birim_fiyat": Decimal("100"), "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    yeni_siparis = yeni_servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "A4 kağıt",
+                "miktar": Decimal("1"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("100"),
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert yeni_siparis.siparis_no == "SAS-0006"
     assert "MKB-0001" in yeni_servis.mal_kabuller
@@ -1323,42 +2082,63 @@ def test_f4(tmp_path):
 
 
 def test_g1(tmp_path):
-    """G1 — bekleyen faturalar listesi: fatura önce listede, mal gelince çıkar (İlke 10, E18).
+    """G1 — bekleyen faturalar: fatura önce listede, mal gelince çıkar (İlke 10).
 
+    Kaynak: E18.
     A6 akışı: mal kabulsüz fatura bekleyenlerde; mal kabulden sonra
     kendiliğinden eşleşir ve listeden çıkar.
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("100")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert servis.bekleyen_faturalari_listele() == [kaydedilen_fatura]
 
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
 
     assert servis.bekleyen_faturalari_listele() == []
 
 
 def test_g2(tmp_path):
-    """G2 — karantinadakiler listesi: C2'de 1 KARAR_BEKLIYOR, C7'den sonra kalan 1 (Parça 5 Karar 8).
+    """G2 — karantinadakiler: C2'de 1 KARAR_BEKLIYOR, C7'den sonra kalan 1.
 
+    Kaynak: Parça 5 Karar 8.
     İki ayrı akış, iki ayrı geçici dosya: C2 (12 gelir) ve C7 (C4 + İADE 3).
     C7'de karar önce IADE_BEKLIYOR'dan düşülür: 2 IADE + 1 KARAR → kalan
     1 KARAR_BEKLIYOR.
     """
     test_tarihi = "2026-11-02"
     servis_c2 = baslangic_verisini_kur(tmp_path / "c2.json")
-    servis_c2.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("12")},
-    ], tarih=test_tarihi)
+    servis_c2.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("12")},
+        ],
+        tarih=test_tarihi,
+    )
     karantina_satiri = servis_c2.karantinadakileri_listele()[0]
 
     assert karantina_satiri.mal_kabul_no == "MKB-0001"
@@ -1368,12 +2148,22 @@ def test_g2(tmp_path):
     ]
 
     servis_c7 = baslangic_verisini_kur(tmp_path / "c7.json")
-    mal_kabul_sonucu = servis_c7.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
-    ], tir_kapida=False, tarih=test_tarihi)
+    mal_kabul_sonucu = servis_c7.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("15")},
+        ],
+        tir_kapida=False,
+        tarih=test_tarihi,
+    )
     servis_c7.karantina_karari_ver(
-        mal_kabul_sonucu.mal_kabul.mal_kabul_no, 10, "IADE", Decimal("3"),
-        "FAZLA_KABUL_EDILMEDI", tarih=test_tarihi)
+        mal_kabul_sonucu.mal_kabul.mal_kabul_no,
+        10,
+        "IADE",
+        Decimal("3"),
+        "FAZLA_KABUL_EDILMEDI",
+        tarih=test_tarihi,
+    )
     karantina_satiri = servis_c7.karantinadakileri_listele()[0]
 
     assert karantina_satiri.kalanlar == [
@@ -1390,16 +2180,31 @@ def test_g3(tmp_path):
     """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("103")},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("103"),
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     ayrinti = servis.fatura_ayrintisini_hesapla(kaydedilen_fatura.fatura_no)
     bulgular = ayrinti.bulgular()
@@ -1420,18 +2225,32 @@ def test_g3(tmp_path):
 # v1b senaryoları (H-M; D madde 8 → "v1b senaryoları", E125)
 # ---------------------------------------------------------------------------
 
+
 def onayli_talep_kur(servis, test_tarihi):
     """İki kalemli talebi (TLP-0001) açar, onaylar ve döndürür.
 
     Kalem 10: 10 adet Defter (SARF, tahmini 12); kalem 20: 2 adet Toner
     (SARF, tahmini fiyat yok).
     """
-    talep = servis.talep_ac("Muhasebe", [
-        {"malzeme_adi": "Defter", "miktar": Decimal("10"), "birim": "adet",
-         "kategori": "SARF", "tahmini_birim_fiyat": Decimal("12")},
-        {"malzeme_adi": "Toner", "miktar": Decimal("2"), "birim": "adet",
-         "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    talep = servis.talep_ac(
+        "Muhasebe",
+        [
+            {
+                "malzeme_adi": "Defter",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "kategori": "SARF",
+                "tahmini_birim_fiyat": Decimal("12"),
+            },
+            {
+                "malzeme_adi": "Toner",
+                "miktar": Decimal("2"),
+                "birim": "adet",
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
     servis.talep_onayla(talep.talep_no, tarih=test_tarihi)
     return talep
 
@@ -1441,16 +2260,31 @@ def sas1_faturasi_kur(servis, test_tarihi, k10_fiyati=Decimal("100")):
 
     k10_fiyati 100 ise fatura ONAYLANDI ve toplam 2000; 103 ise BLOKE (A2).
     """
-    servis.mal_kabul_kaydet("SAS-0001", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-        {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
-    ], tarih=test_tarihi)
-    return servis.fatura_kaydet("SAS-0001", "F-1001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": k10_fiyati},
-        {"siparis_kalem_no": 20, "miktar": Decimal("4"),
-         "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    return servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": k10_fiyati,
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
 
 def test_h1(tmp_path):
@@ -1471,17 +2305,33 @@ def test_h2(tmp_path):
     """H2 — reddedilen talepten teklif açılmaz (19b, E121, K2)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    acilan_talep = servis.talep_ac("Muhasebe", [
-        {"malzeme_adi": "Defter", "miktar": Decimal("10"), "birim": "adet",
-         "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    acilan_talep = servis.talep_ac(
+        "Muhasebe",
+        [
+            {
+                "malzeme_adi": "Defter",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
     servis.talep_reddet(acilan_talep.talep_no, "BUTCE_YOK", tarih=test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
-        servis.teklif_kaydet("TED-0001", [
-            {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-             "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-        ], tarih=test_tarihi)
+        servis.teklif_kaydet(
+            "TED-0001",
+            [
+                {
+                    "talep_no": "TLP-0001",
+                    "talep_kalem_no": 10,
+                    "miktar": Decimal("10"),
+                    "birim_fiyat": Decimal("12"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "19b"
     assert acilan_talep.durum == "REDDEDILDI"
     assert acilan_talep.karar_gerekcesi == "BUTCE_YOK"
@@ -1493,10 +2343,18 @@ def test_h3(tmp_path):
     test_tarihi = "2026-11-02"
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.talep_ac("  ", [
-            {"malzeme_adi": "Defter", "miktar": Decimal("10"), "birim": "adet",
-             "kategori": "SARF"},
-        ], tarih=test_tarihi)
+        servis.talep_ac(
+            "  ",
+            [
+                {
+                    "malzeme_adi": "Defter",
+                    "miktar": Decimal("10"),
+                    "birim": "adet",
+                    "kategori": "SARF",
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "17a"
     assert servis.talepler == {}
 
@@ -1521,14 +2379,31 @@ def test_i1(tmp_path):
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
 
-    abc_teklifi = servis.teklif_kaydet("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tedarikci_teklif_no="ABC-T1", tarih=test_tarihi)
-    xyz_teklifi = servis.teklif_kaydet("TED-0002", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("11")},
-    ], tarih=test_tarihi)
+    abc_teklifi = servis.teklif_kaydet(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tedarikci_teklif_no="ABC-T1",
+        tarih=test_tarihi,
+    )
+    xyz_teklifi = servis.teklif_kaydet(
+        "TED-0002",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("11"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert abc_teklifi.teklif_no == "TKL-0001"
     assert xyz_teklifi.teklif_no == "TKL-0002"
@@ -1544,16 +2419,32 @@ def test_i2(tmp_path):
     """I2 — TASLAK talepten teklif açılmaz (19b, K2)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    servis.talep_ac("Muhasebe", [
-        {"malzeme_adi": "Defter", "miktar": Decimal("10"), "birim": "adet",
-         "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    servis.talep_ac(
+        "Muhasebe",
+        [
+            {
+                "malzeme_adi": "Defter",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
-        servis.teklif_kaydet("TED-0001", [
-            {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-             "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-        ], tarih=test_tarihi)
+        servis.teklif_kaydet(
+            "TED-0001",
+            [
+                {
+                    "talep_no": "TLP-0001",
+                    "talep_kalem_no": 10,
+                    "miktar": Decimal("10"),
+                    "birim_fiyat": Decimal("12"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "19b"
     assert servis.teklifler == {}
 
@@ -1565,10 +2456,17 @@ def test_i3(tmp_path):
     onayli_talep_kur(servis, test_tarihi)
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.teklif_kaydet("TED-0001", [
-            {"talep_no": "TLP-0001", "miktar": Decimal("10"),
-             "birim_fiyat": Decimal("12")},
-        ], tarih=test_tarihi)
+        servis.teklif_kaydet(
+            "TED-0001",
+            [
+                {
+                    "talep_no": "TLP-0001",
+                    "miktar": Decimal("10"),
+                    "birim_fiyat": Decimal("12"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "19d"
 
 
@@ -1577,16 +2475,24 @@ def test_i4(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    kaydedilen_teklif = servis.teklif_kaydet("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
-    servis.teklif_reddet(kaydedilen_teklif.teklif_no, "DAHA_IYI_TEKLIF_VAR",
-                         tarih=test_tarihi)
+    kaydedilen_teklif = servis.teklif_kaydet(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
+    servis.teklif_reddet(
+        kaydedilen_teklif.teklif_no, "DAHA_IYI_TEKLIF_VAR", tarih=test_tarihi
+    )
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
-        servis.tekliften_siparis_ac(kaydedilen_teklif.teklif_no,
-                                    tarih=test_tarihi)
+        servis.tekliften_siparis_ac(kaydedilen_teklif.teklif_no, tarih=test_tarihi)
     assert hata_bilgisi.value.kod == "20b"
     assert kaydedilen_teklif.durum == "REDDEDILDI"
 
@@ -1599,14 +2505,24 @@ def test_j1(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    kaydedilen_teklif = servis.teklif_kaydet("TED-0002", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("11"),
-         "iskonto_turu": "ORAN", "iskonto_degeri": Decimal("5")},
-    ], tarih=test_tarihi)
+    kaydedilen_teklif = servis.teklif_kaydet(
+        "TED-0002",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("11"),
+                "iskonto_turu": "ORAN",
+                "iskonto_degeri": Decimal("5"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
-    yeni_siparis = servis.tekliften_siparis_ac(kaydedilen_teklif.teklif_no,
-                                               tarih=test_tarihi)
+    yeni_siparis = servis.tekliften_siparis_ac(
+        kaydedilen_teklif.teklif_no, tarih=test_tarihi
+    )
     siparis_kalemi = yeni_siparis.siparis_kalemleri[0]
 
     assert yeni_siparis.siparis_no == "SAS-0006"
@@ -1629,10 +2545,18 @@ def test_j2(tmp_path):
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
     for tedarikci_kodu in ["TED-0001", "TED-0002"]:
-        servis.teklif_kaydet(tedarikci_kodu, [
-            {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-             "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-        ], tarih=test_tarihi)
+        servis.teklif_kaydet(
+            tedarikci_kodu,
+            [
+                {
+                    "talep_no": "TLP-0001",
+                    "talep_kalem_no": 10,
+                    "miktar": Decimal("10"),
+                    "birim_fiyat": Decimal("12"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     servis.tekliften_siparis_ac("TKL-0001", tarih=test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
@@ -1647,10 +2571,18 @@ def test_j3(tmp_path):
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
 
-    yeni_siparis = servis.siparis_ac("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 20,
-         "miktar": Decimal("2"), "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    yeni_siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 20,
+                "miktar": Decimal("2"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     siparis_kalemi = yeni_siparis.siparis_kalemleri[0]
 
     assert siparis_kalemi.malzeme_adi == "Toner"
@@ -1666,14 +2598,30 @@ def test_j4(tmp_path):
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
 
-    abc_siparisi = servis.siparis_ac("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
-    xyz_siparisi = servis.siparis_ac("TED-0002", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 20,
-         "miktar": Decimal("2"), "birim_fiyat": Decimal("250")},
-    ], tarih=test_tarihi)
+    abc_siparisi = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
+    xyz_siparisi = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 20,
+                "miktar": Decimal("2"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert abc_siparisi.siparis_kalemleri[0].talep_kalem_no == 10
     assert xyz_siparisi.siparis_kalemleri[0].talep_kalem_no == 20
@@ -1686,14 +2634,21 @@ def test_j5(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    servis.teklif_kaydet("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
+    servis.teklif_kaydet(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     ilk_siparis = servis.tekliften_siparis_ac("TKL-0001", tarih=test_tarihi)
 
-    servis.siparis_iptal_et(ilk_siparis.siparis_no, "VAZGECILDI",
-                            tarih=test_tarihi)
+    servis.siparis_iptal_et(ilk_siparis.siparis_no, "VAZGECILDI", tarih=test_tarihi)
     ikinci_siparis = servis.tekliften_siparis_ac("TKL-0001", tarih=test_tarihi)
 
     assert servis.teklif_siparise_donustu_mu("TKL-0001") is True
@@ -1710,23 +2665,48 @@ def test_j6(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    servis.teklif_kaydet("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
+    servis.teklif_kaydet(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     yeni_siparis = servis.tekliften_siparis_ac("TKL-0001", tarih=test_tarihi)
     servis.siparis_onayla(yeni_siparis.siparis_no)
-    servis.mal_kabul_kaydet(yeni_siparis.siparis_no, [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
-    ], tarih=test_tarihi)
-    kaydedilen_fatura = servis.fatura_kaydet(yeni_siparis.siparis_no, "F-2001", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-         "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        yeni_siparis.siparis_no,
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+        ],
+        tarih=test_tarihi,
+    )
+    kaydedilen_fatura = servis.fatura_kaydet(
+        yeni_siparis.siparis_no,
+        "F-2001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
-    kaydedilen_odeme = servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": kaydedilen_fatura.fatura_no, "tutar": Decimal("120")},
-    ], "HAVALE_EFT", tarih=test_tarihi)
+    kaydedilen_odeme = servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": kaydedilen_fatura.fatura_no, "tutar": Decimal("120")},
+        ],
+        "HAVALE_EFT",
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
     assert kaydedilen_odeme.odeme_no == "ODM-0001"
@@ -1742,9 +2722,14 @@ def test_k1(tmp_path):
     kaydedilen_fatura = sas1_faturasi_kur(servis, test_tarihi)
     assert servis.odeme_bekleyen_faturalari_listele() == [kaydedilen_fatura]
 
-    servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": "FTR-0001", "tutar": Decimal("2000")},
-    ], "HAVALE_EFT", tarih=test_tarihi)
+    servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": "FTR-0001", "tutar": Decimal("2000")},
+        ],
+        "HAVALE_EFT",
+        tarih=test_tarihi,
+    )
 
     assert servis.fatura_kalan_borc("FTR-0001") == Decimal("0")
     assert servis.odeme_bekleyen_faturalari_listele() == []
@@ -1756,9 +2741,14 @@ def test_k2(tmp_path):
     test_tarihi = "2026-11-02"
     kaydedilen_fatura = sas1_faturasi_kur(servis, test_tarihi)
 
-    servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
-    ], "NAKIT", tarih=test_tarihi)
+    servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
+        ],
+        "NAKIT",
+        tarih=test_tarihi,
+    )
 
     assert servis.fatura_kalan_borc("FTR-0001") == Decimal("1400")
     assert servis.odeme_bekleyen_faturalari_listele() == [kaydedilen_fatura]
@@ -1769,14 +2759,24 @@ def test_k3(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     sas1_faturasi_kur(servis, test_tarihi)
-    servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
-    ], "NAKIT", tarih=test_tarihi)
+    servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
+        ],
+        "NAKIT",
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.odeme_kaydet("TED-0001", [
-            {"fatura_no": "FTR-0001", "tutar": Decimal("1400.01")},
-        ], "NAKIT", tarih=test_tarihi)
+        servis.odeme_kaydet(
+            "TED-0001",
+            [
+                {"fatura_no": "FTR-0001", "tutar": Decimal("1400.01")},
+            ],
+            "NAKIT",
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "23e"
     assert list(servis.odemeler) == ["ODM-0001"]
 
@@ -1785,19 +2785,30 @@ def test_k4(tmp_path):
     """K4 — BLOKE fatura ödenmez (23c); serbest bırakılınca ödenir (O1)."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
-    kaydedilen_fatura = sas1_faturasi_kur(servis, test_tarihi,
-                                          k10_fiyati=Decimal("103"))
+    kaydedilen_fatura = sas1_faturasi_kur(
+        servis, test_tarihi, k10_fiyati=Decimal("103")
+    )
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
-        servis.odeme_kaydet("TED-0001", [
-            {"fatura_no": "FTR-0001", "tutar": Decimal("100")},
-        ], "NAKIT", tarih=test_tarihi)
+        servis.odeme_kaydet(
+            "TED-0001",
+            [
+                {"fatura_no": "FTR-0001", "tutar": Decimal("100")},
+            ],
+            "NAKIT",
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "23c"
 
     servis.serbest_birak("FTR-0001", "FIYAT_FARKI_ONAYLANDI", tarih=test_tarihi)
-    servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": "FTR-0001", "tutar": Decimal("2030")},
-    ], "NAKIT", tarih=test_tarihi)
+    servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": "FTR-0001", "tutar": Decimal("2030")},
+        ],
+        "NAKIT",
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_fatura.durum == "SERBEST"
     assert servis.fatura_kalan_borc("FTR-0001") == Decimal("0")
@@ -1810,9 +2821,14 @@ def test_k5(tmp_path):
     sas1_faturasi_kur(servis, test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
-        servis.odeme_kaydet("TED-0002", [
-            {"fatura_no": "FTR-0001", "tutar": Decimal("100")},
-        ], "NAKIT", tarih=test_tarihi)
+        servis.odeme_kaydet(
+            "TED-0002",
+            [
+                {"fatura_no": "FTR-0001", "tutar": Decimal("100")},
+            ],
+            "NAKIT",
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "23d"
 
 
@@ -1821,18 +2837,35 @@ def test_k6(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     sas1_faturasi_kur(servis, test_tarihi)
-    servis.mal_kabul_kaydet("SAS-0002", [
-        {"siparis_kalem_no": 10, "gelen_miktar": Decimal("100")},
-    ], tarih=test_tarihi)
-    servis.fatura_kaydet("SAS-0002", "F-1002", [
-        {"siparis_kalem_no": 10, "miktar": Decimal("100"),
-         "birim_fiyat": Decimal("20")},
-    ], tarih=test_tarihi)
+    servis.mal_kabul_kaydet(
+        "SAS-0002",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("100")},
+        ],
+        tarih=test_tarihi,
+    )
+    servis.fatura_kaydet(
+        "SAS-0002",
+        "F-1002",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("100"),
+                "birim_fiyat": Decimal("20"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
-    kaydedilen_odeme = servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": "FTR-0001", "tutar": Decimal("2000")},
-        {"fatura_no": "FTR-0002", "tutar": Decimal("2000")},
-    ], "HAVALE_EFT", tarih=test_tarihi)
+    kaydedilen_odeme = servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": "FTR-0001", "tutar": Decimal("2000")},
+            {"fatura_no": "FTR-0002", "tutar": Decimal("2000")},
+        ],
+        "HAVALE_EFT",
+        tarih=test_tarihi,
+    )
 
     assert kaydedilen_odeme.toplam() == Decimal("4000")
     assert kaydedilen_odeme.odeme_kalemleri[1].kalem_no == 20
@@ -1845,16 +2878,22 @@ def test_l1(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     kaydedilen_fatura = sas1_faturasi_kur(servis, test_tarihi)
-    kaydedilen_odeme = servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
-    ], "NAKIT", tarih=test_tarihi)
+    kaydedilen_odeme = servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
+        ],
+        "NAKIT",
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
         servis.fatura_iptal_et("FTR-0001", "MUKERRER_GIRIS", tarih=test_tarihi)
     assert hata_bilgisi.value.kod == "9c"
 
-    servis.odeme_iptal_et(kaydedilen_odeme.odeme_no, "TUTAR_YANLIS_GIRILDI",
-                          tarih=test_tarihi)
+    servis.odeme_iptal_et(
+        kaydedilen_odeme.odeme_no, "TUTAR_YANLIS_GIRILDI", tarih=test_tarihi
+    )
     servis.fatura_iptal_et("FTR-0001", "MUKERRER_GIRIS", tarih=test_tarihi)
 
     assert kaydedilen_odeme.iptal_bilgisi.iptal_edildi is True
@@ -1866,10 +2905,18 @@ def test_l2(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    servis.teklif_kaydet("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
+    servis.teklif_kaydet(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
         servis.talep_iptal_et("TLP-0001", "VAZGECILDI", tarih=test_tarihi)
@@ -1881,10 +2928,18 @@ def test_l3(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    servis.teklif_kaydet("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
+    servis.teklif_kaydet(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     servis.tekliften_siparis_ac("TKL-0001", tarih=test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
@@ -1920,46 +2975,92 @@ def test_m1(tmp_path):
     veri_dosyasi.write_text(json.dumps(ham_veri), encoding="utf-8")
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)
-    yeni_talep = yeni_servis.talep_ac("Muhasebe", [
-        {"malzeme_adi": "Defter", "miktar": Decimal("10"), "birim": "adet",
-         "kategori": "SARF"},
-    ], tarih=test_tarihi)
-    yeni_siparis = yeni_servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "A4 kağıt", "miktar": Decimal("1"), "birim": "adet",
-         "birim_fiyat": Decimal("100"), "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    yeni_talep = yeni_servis.talep_ac(
+        "Muhasebe",
+        [
+            {
+                "malzeme_adi": "Defter",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
+    yeni_siparis = yeni_servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "A4 kağıt",
+                "miktar": Decimal("1"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("100"),
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert yeni_servis.veri_surumu == 2
     assert yeni_servis.teklifler == {}
     assert yeni_servis.odemeler == {}
     assert len(yeni_servis.siparisler) == 6
-    assert yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].malzeme_adi == "A4 kağıt"
+    assert (
+        yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].malzeme_adi
+        == "A4 kağıt"
+    )
     assert yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].talep_no is None
-    assert yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].teklif_kalem_no is None
+    assert (
+        yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].teklif_kalem_no is None
+    )
     assert yeni_talep.talep_no == "TLP-0001"
     assert yeni_siparis.siparis_no == "SAS-0006"
 
 
 def test_m2(tmp_path):
-    """M2 — kapat-aç: talep, teklif ve ödeme geri gelir, sayaçlar devam eder (F1 kalıbı)."""
+    """M2 — kapat-aç: talep, teklif ve ödeme geri gelir (F1 kalıbı).
+
+    Sayaçlar kaldığı yerden devam eder.
+    """
     veri_dosyasi = tmp_path / "veri.json"
     servis = baslangic_verisini_kur(veri_dosyasi)
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    servis.teklif_kaydet("TED-0001", [
-        {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-         "miktar": Decimal("10"), "birim_fiyat": Decimal("12")},
-    ], tarih=test_tarihi)
+    servis.teklif_kaydet(
+        "TED-0001",
+        [
+            {
+                "talep_no": "TLP-0001",
+                "talep_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("12"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
     sas1_faturasi_kur(servis, test_tarihi)
-    servis.odeme_kaydet("TED-0001", [
-        {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
-    ], "NAKIT", tarih=test_tarihi)
+    servis.odeme_kaydet(
+        "TED-0001",
+        [
+            {"fatura_no": "FTR-0001", "tutar": Decimal("600")},
+        ],
+        "NAKIT",
+        tarih=test_tarihi,
+    )
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)
-    yeni_talep = yeni_servis.talep_ac("Depo", [
-        {"malzeme_adi": "Kalem", "miktar": Decimal("1"), "birim": "adet",
-         "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    yeni_talep = yeni_servis.talep_ac(
+        "Depo",
+        [
+            {
+                "malzeme_adi": "Kalem",
+                "miktar": Decimal("1"),
+                "birim": "adet",
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
 
     assert yeni_servis.talep_bul("TLP-0001").durum == "ONAYLANDI"
     assert yeni_servis.teklif_bul("TKL-0001").teklif_kalemleri[0].talep_no == "TLP-0001"
@@ -1972,6 +3073,7 @@ def test_m2(tmp_path):
 # Denetim bulguları (E126): B5, B6, B8, B10
 # ---------------------------------------------------------------------------
 
+
 def test_denetim_b5(tmp_path):
     """B5 — sipariş miktarı talep miktarını aşamaz: 20g."""
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
@@ -1979,10 +3081,18 @@ def test_denetim_b5(tmp_path):
     onayli_talep_kur(servis, test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
-        servis.siparis_ac("TED-0001", [
-            {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-             "miktar": Decimal("11"), "birim_fiyat": Decimal("12")},
-        ], tarih=test_tarihi)
+        servis.siparis_ac(
+            "TED-0001",
+            [
+                {
+                    "talep_no": "TLP-0001",
+                    "talep_kalem_no": 10,
+                    "miktar": Decimal("11"),
+                    "birim_fiyat": Decimal("12"),
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "20g"
 
 
@@ -1991,9 +3101,13 @@ def test_denetim_b6(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    bagli_kalem = {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-                   "miktar": Decimal("10"), "birim_fiyat": Decimal("12"),
-                   "birim": "kg"}
+    bagli_kalem = {
+        "talep_no": "TLP-0001",
+        "talep_kalem_no": 10,
+        "miktar": Decimal("10"),
+        "birim_fiyat": Decimal("12"),
+        "birim": "kg",
+    }
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
         servis.siparis_ac("TED-0001", [bagli_kalem], tarih=test_tarihi)
@@ -2010,23 +3124,40 @@ def test_denetim_b8(tmp_path):
     test_tarihi = "2026-11-02"
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.siparis_ac("TED-0001", [
-            {"malzeme_adi": "A4 kağıt", "miktar": 10, "birim": "adet",
-             "birim_fiyat": Decimal("100"), "kategori": "SARF"},
-        ], tarih=test_tarihi)
+        servis.siparis_ac(
+            "TED-0001",
+            [
+                {
+                    "malzeme_adi": "A4 kağıt",
+                    "miktar": 10,
+                    "birim": "adet",
+                    "birim_fiyat": Decimal("100"),
+                    "kategori": "SARF",
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "2d"
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.mal_kabul_kaydet("SAS-0001", [
-            {"siparis_kalem_no": 10, "gelen_miktar": "10"},
-        ], tarih=test_tarihi)
+        servis.mal_kabul_kaydet(
+            "SAS-0001",
+            [
+                {"siparis_kalem_no": 10, "gelen_miktar": "10"},
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "4e"
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.fatura_kaydet("SAS-0001", "F-1001", [
-            {"siparis_kalem_no": 10, "miktar": Decimal("10"),
-             "birim_fiyat": 100.0},
-        ], tarih=test_tarihi)
+        servis.fatura_kaydet(
+            "SAS-0001",
+            "F-1001",
+            [
+                {"siparis_kalem_no": 10, "miktar": Decimal("10"), "birim_fiyat": 100.0},
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "5f"
 
 
@@ -2035,17 +3166,19 @@ def test_denetim_b10(tmp_path):
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
     test_tarihi = "2026-11-02"
     onayli_talep_kur(servis, test_tarihi)
-    bagli_kalem = {"talep_no": "TLP-0001", "talep_kalem_no": 10,
-                   "miktar": Decimal("5"), "birim_fiyat": Decimal("12")}
+    bagli_kalem = {
+        "talep_no": "TLP-0001",
+        "talep_kalem_no": 10,
+        "miktar": Decimal("5"),
+        "birim_fiyat": Decimal("12"),
+    }
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.siparis_ac("TED-0001", [bagli_kalem, bagli_kalem],
-                          tarih=test_tarihi)
+        servis.siparis_ac("TED-0001", [bagli_kalem, bagli_kalem], tarih=test_tarihi)
     assert hata_bilgisi.value.kod == "20i"
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
-        servis.teklif_kaydet("TED-0001", [bagli_kalem, bagli_kalem],
-                             tarih=test_tarihi)
+        servis.teklif_kaydet("TED-0001", [bagli_kalem, bagli_kalem], tarih=test_tarihi)
     assert hata_bilgisi.value.kod == "19f"
 
 
@@ -2070,21 +3203,37 @@ def test_denetim_b4(tmp_path, monkeypatch):
     monkeypatch.setattr("satin_alma.servis.kaydet", sahte_kaydet)
 
     with pytest.raises(DepolamaError) as hata_bilgisi:
-        servis.siparis_ac("TED-0001", [
-            {"malzeme_adi": "A4 kağıt", "miktar": Decimal("10"),
-             "birim": "adet", "birim_fiyat": Decimal("100"),
-             "kategori": "SARF"},
-        ], tarih=test_tarihi)
+        servis.siparis_ac(
+            "TED-0001",
+            [
+                {
+                    "malzeme_adi": "A4 kağıt",
+                    "miktar": Decimal("10"),
+                    "birim": "adet",
+                    "birim_fiyat": Decimal("100"),
+                    "kategori": "SARF",
+                },
+            ],
+            tarih=test_tarihi,
+        )
     assert hata_bilgisi.value.kod == "10b"
     assert len(servis.siparisler) == onceki_siparis_sayisi
     assert servis.sayaclar["SAS"] == onceki_sas_sayaci
 
     monkeypatch.undo()
-    siparis = servis.siparis_ac("TED-0001", [
-        {"malzeme_adi": "A4 kağıt", "miktar": Decimal("10"),
-         "birim": "adet", "birim_fiyat": Decimal("100"),
-         "kategori": "SARF"},
-    ], tarih=test_tarihi)
+    siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "A4 kağıt",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("100"),
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
     assert siparis.siparis_no == "SAS-0006"
 
 
@@ -2114,7 +3263,10 @@ def test_denetim_b3(tmp_path, monkeypatch):
 
 
 def test_denetim_e132_bulunamadi_mesaji(tmp_path):
-    """E132 bulgu 3 — bulunamadı mesajı kaydın türünü söyler; boş numarada "girilmedi"."""
+    """E132 bulgu 3 — bulunamadı mesajı kaydın türünü söyler.
+
+    Boş numarada "girilmedi" yazar.
+    """
     servis = baslangic_verisini_kur(tmp_path / "veri.json")
 
     with pytest.raises(KayitBulunamadiError) as hata_bilgisi:
@@ -2130,3 +3282,33 @@ def test_denetim_e132_bulunamadi_mesaji(tmp_path):
         servis.siparis_onayla("12")
     assert str(hata_bilgisi.value) == "Sipariş bulunamadı: 12"
     assert hata_bilgisi.value.kod == "3a"
+
+
+def test_yapisi_bozuk_veri_dosyasi_10c_hatasi_verir(tmp_path):
+    """Deneme köşesinden taşındı (depolama.py, E146): JSON geçerli ama
+    belge listeleri eksik → DepolamaError (10c)."""
+    dosya_yolu = tmp_path / "veri.json"
+    dosya_yolu.write_text('{"veri_surumu": 1}', encoding="utf-8")
+
+    with pytest.raises(DepolamaError) as hata_bilgisi:
+        yukle(dosya_yolu)
+    assert hata_bilgisi.value.kod == "10c"
+
+
+def test_programdan_yeni_surumlu_veri_dosyasi_10d_hatasi_verir(tmp_path):
+    """Deneme köşesinden taşındı (depolama.py, E146): dosyanın veri sürümü
+    programınkinden yeni (3) → DepolamaError (10d); dosya bozulmadan kalır."""
+    dosya_yolu = tmp_path / "veri.json"
+    dosya_yolu.write_text('{"veri_surumu": 3}', encoding="utf-8")
+
+    with pytest.raises(DepolamaError) as hata_bilgisi:
+        yukle(dosya_yolu)
+    assert hata_bilgisi.value.kod == "10d"
+    assert dosya_yolu.read_text(encoding="utf-8") == '{"veri_surumu": 3}'
+
+
+def test_hata_kodu_verilmeden_satin_alma_hatasi_kurulamaz():
+    """Deneme köşesinden taşındı (hatalar.py, E146): her hata bir kod
+    taşımak zorunda; kodsuz kurulursa TypeError (E127)."""
+    with pytest.raises(TypeError):
+        GecersizGirisError("Ad boş")

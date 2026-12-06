@@ -53,6 +53,7 @@ def hata_yaz(hata):
 # Giriş yardımcıları
 # ---------------------------------------------------------------------------
 
+
 def tutar_sor(soru, bos_olabilir=False):
     """Kullanıcıdan tutar alır; geçerli sayı yazılana kadar tekrar sorar.
 
@@ -219,9 +220,11 @@ def bulgulari_yazdir(sonuc):
         print("Sapma yok.")
         return
     for bulgu in bulgular:
-        satir = (f"Kalem {bulgu.kalem_no}: {bulgu.neden_kodu} · "
-                 f"beklenen {bulgu.beklenen} · gelen {bulgu.gerceklesen} · "
-                 f"izin {bulgu.izin_verilen_sapma}")
+        satir = (
+            f"Kalem {bulgu.kalem_no}: {bulgu.neden_kodu} · "
+            f"beklenen {bulgu.beklenen} · gelen {bulgu.gerceklesen} · "
+            f"izin {bulgu.izin_verilen_sapma}"
+        )
         if bulgu.belirleyici_sinir is not None:
             satir += f" ({bulgu.belirleyici_sinir})"
         print(satir)
@@ -230,6 +233,7 @@ def bulgulari_yazdir(sonuc):
 # ---------------------------------------------------------------------------
 # Tedarikçi, sipariş, mal kabul, fatura
 # ---------------------------------------------------------------------------
+
 
 def menu_tedarikci_ekle(servis):
     """Yeni tedarikçiyi kullanıcıdan alıp kaydettirir ve döndürür.
@@ -249,8 +253,9 @@ def menu_tedarikci_ekle(servis):
         if not firma_adi.strip():
             firma_adi = None
         try:
-            tedarikci = servis.tedarikci_ekle(tedarikci_adi=tedarikci_adi,
-                                              firma_adi=firma_adi)
+            tedarikci = servis.tedarikci_ekle(
+                tedarikci_adi=tedarikci_adi, firma_adi=firma_adi
+            )
             print(f"Tedarikçi eklendi: {tedarikci.tedarikci_kodu}")
             return tedarikci
         except GecersizGirisError as hata:
@@ -274,8 +279,11 @@ def tedarikci_sec(servis):
     """
     for tedarikci in servis.tedarikcileri_listele():
         print(f"  {tedarikci.tedarikci_kodu} - {tedarikci.tedarikci_adi}")
-    secim = input("Tedarikçi kodu (yeni tedarikçi için Y, "
-                  "vazgeçmek için boş Enter): ").strip().upper()
+    secim = (
+        input("Tedarikçi kodu (yeni tedarikçi için Y, vazgeçmek için boş Enter): ")
+        .strip()
+        .upper()
+    )
     if not secim:
         raise Vazgecildi
     if secim == "Y":
@@ -313,8 +321,9 @@ def siparis_kalemlerini_sor(tavan_sor=True):
             kalem["iskonto_turu"] = iskonto_turu.strip().upper()
             kalem["iskonto_degeri"] = tutar_sor("  İskonto değeri: ")
         if tavan_sor:
-            miktar_tavani = tutar_sor("  Miktar tavanı (yoksa boş): ",
-                                      bos_olabilir=True)
+            miktar_tavani = tutar_sor(
+                "  Miktar tavanı (yoksa boş): ", bos_olabilir=True
+            )
             if miktar_tavani is not None:
                 kalem["miktar_tavani"] = miktar_tavani
         kalemler.append(kalem)
@@ -338,9 +347,11 @@ def talepten_kalemleri_sor(talep):
         tahmin = ""
         if talep_kalemi.tahmini_birim_fiyat is not None:
             tahmin = f", tahmini {talep_kalemi.tahmini_birim_fiyat}"
-        print(f"Talep kalemi {talep_kalemi.kalem_no} · "
-              f"{talep_kalemi.malzeme_adi} ({talep_kalemi.miktar} "
-              f"{talep_kalemi.birim}{tahmin})")
+        print(
+            f"Talep kalemi {talep_kalemi.kalem_no} · "
+            f"{talep_kalemi.malzeme_adi} ({talep_kalemi.miktar} "
+            f"{talep_kalemi.birim}{tahmin})"
+        )
         miktar = tutar_sor("  Miktar (almamak için 0): ")
         if miktar == 0:
             continue
@@ -373,7 +384,8 @@ def kalemleri_sor(servis, tavan_sor=True):
         Kalem sözlüklerinin listesi.
     """
     talep = bos_olabilir_belge_sor(
-        servis.talep_bul, "Talep numarası (talepsiz için boş Enter): ")
+        servis.talep_bul, "Talep numarası (talepsiz için boş Enter): "
+    )
     kalemler = []
     if talep is not None:
         kalemler = talepten_kalemleri_sor(talep)
@@ -400,8 +412,10 @@ def menu_siparis_ac(servis):
     while True:
         try:
             siparis = servis.siparis_ac(tedarikci_kodu, kalemler)
-            print(f"Sipariş açıldı: {siparis.siparis_no} · {siparis.durum} "
-                  f"· toplam {siparis.genel_toplam()}")
+            print(
+                f"Sipariş açıldı: {siparis.siparis_no} · {siparis.durum} "
+                f"· toplam {siparis.genel_toplam()}"
+            )
             return
         except KayitBulunamadiError as hata:
             hata_yaz(hata)
@@ -424,8 +438,10 @@ def menu_tekliften_siparis_ac(servis):
     """
     teklif = belge_numarasi_sor(servis.teklif_bul, "Teklif numarası: ")
     siparis = servis.tekliften_siparis_ac(teklif.teklif_no)
-    print(f"Sipariş açıldı: {siparis.siparis_no} · {siparis.durum} "
-          f"· toplam {siparis.genel_toplam()} · teklif {teklif.teklif_no}")
+    print(
+        f"Sipariş açıldı: {siparis.siparis_no} · {siparis.durum} "
+        f"· toplam {siparis.genel_toplam()} · teklif {teklif.teklif_no}"
+    )
 
 
 def menu_siparis_onayla(servis):
@@ -461,30 +477,36 @@ def menu_mal_kabul(servis):
     while True:
         kalemler = []
         for siparis_kalemi in siparis.siparis_kalemleri:
-            print(f"Kalem {siparis_kalemi.kalem_no} · {siparis_kalemi.malzeme_adi} "
-                  f"(sipariş {siparis_kalemi.miktar} {siparis_kalemi.birim})")
+            print(
+                f"Kalem {siparis_kalemi.kalem_no} · {siparis_kalemi.malzeme_adi} "
+                f"(sipariş {siparis_kalemi.miktar} {siparis_kalemi.birim})"
+            )
             kalem = {
                 "siparis_kalem_no": siparis_kalemi.kalem_no,
                 "gelen_miktar": tutar_sor("  Gelen miktar: "),
             }
-            yanlis_urun = tutar_sor("  Yanlış ürün miktarı (yoksa boş): ",
-                                    bos_olabilir=True)
+            yanlis_urun = tutar_sor(
+                "  Yanlış ürün miktarı (yoksa boş): ", bos_olabilir=True
+            )
             if yanlis_urun is not None:
                 kalem["yanlis_urun_miktari"] = yanlis_urun
             kalemler.append(kalem)
         try:
-            sonuc = servis.mal_kabul_kaydet(siparis.siparis_no, kalemler,
-                                            tir_kapida=tir_kapida)
+            sonuc = servis.mal_kabul_kaydet(
+                siparis.siparis_no, kalemler, tir_kapida=tir_kapida
+            )
             break
         except GecersizGirisError as hata:
             hata_yaz(hata)
 
     print(f"Mal kabul kaydedildi: {sonuc.mal_kabul.mal_kabul_no}")
     for kalem in sonuc.mal_kabul.mal_kabul_kalemleri:
-        satir = (f"Kalem {kalem.siparis_kalem_no}: kabul "
-                 f"{kalem.kabul_edilen_miktar} · karantina "
-                 f"{nedenli_metin(kalem.karantinalar)} · kapıda red "
-                 f"{nedenli_metin(kalem.kapida_redler)}")
+        satir = (
+            f"Kalem {kalem.siparis_kalem_no}: kabul "
+            f"{kalem.kabul_edilen_miktar} · karantina "
+            f"{nedenli_metin(kalem.karantinalar)} · kapıda red "
+            f"{nedenli_metin(kalem.kapida_redler)}"
+        )
         kova = sonuc.kova_sonuclari[kalem.siparis_kalem_no]
         if kova.belirleyici_sinir is not None:
             satir += f" · sınır: {kova.belirleyici_sinir}"
@@ -495,7 +517,7 @@ def menu_mal_kabul(servis):
 
 
 def menu_fatura(servis):
-    """Siparişin satırlarını gösterip faturadaki miktar ve fiyatları alır, fatura kaydettirir.
+    """Sipariş satırlarını gösterir, fatura miktar ve fiyatlarını alıp kaydettirir.
 
     Satırlar siparişten sırayla gelir (E3); miktarı 0 girilen satırın fiyatı
     sorulmaz ve satır oluşmaz (E10). Giriş hatasında (5d, 5g, 5h, 13a)
@@ -513,10 +535,12 @@ def menu_fatura(servis):
         tedarikci_fatura_no = input("Tedarikçinin fatura numarası: ")
         kalemler = []
         for siparis_kalemi in siparis.siparis_kalemleri:
-            print(f"Kalem {siparis_kalemi.kalem_no} · "
-                  f"{siparis_kalemi.malzeme_adi} (sipariş "
-                  f"{siparis_kalemi.miktar} {siparis_kalemi.birim} × "
-                  f"{siparis_kalemi.birim_fiyat})")
+            print(
+                f"Kalem {siparis_kalemi.kalem_no} · "
+                f"{siparis_kalemi.malzeme_adi} (sipariş "
+                f"{siparis_kalemi.miktar} {siparis_kalemi.birim} × "
+                f"{siparis_kalemi.birim_fiyat})"
+            )
             miktar = tutar_sor("  Faturadaki miktar: ")
             if miktar == 0:
                 continue
@@ -531,14 +555,17 @@ def menu_fatura(servis):
                 kalem["iskonto_degeri"] = tutar_sor("  İskonto değeri: ")
             kalemler.append(kalem)
         try:
-            fatura = servis.fatura_kaydet(siparis.siparis_no,
-                                          tedarikci_fatura_no, kalemler)
+            fatura = servis.fatura_kaydet(
+                siparis.siparis_no, tedarikci_fatura_no, kalemler
+            )
             break
         except GecersizGirisError as hata:
             hata_yaz(hata)
 
-    print(f"Fatura kaydedildi: {fatura.fatura_no} · {fatura.durum} "
-          f"· toplam {fatura.genel_toplam()}")
+    print(
+        f"Fatura kaydedildi: {fatura.fatura_no} · {fatura.durum} "
+        f"· toplam {fatura.genel_toplam()}"
+    )
     if fatura.bloke_neden_kodlari:
         print(f"Bloke nedeni: {', '.join(fatura.bloke_neden_kodlari)}")
     if fatura.durum == "ESLESME_BEKLIYOR":
@@ -548,6 +575,7 @@ def menu_fatura(servis):
 # ---------------------------------------------------------------------------
 # Talep ve teklif (v1b)
 # ---------------------------------------------------------------------------
+
 
 def talep_kalemlerini_sor():
     """Talep kalemlerini malzeme adı boş bırakılana kadar sorar (v1b).
@@ -568,8 +596,7 @@ def talep_kalemlerini_sor():
             "birim": input("  Birim: "),
             "kategori": input("  Kategori (SARF / STRATEJIK): ").strip().upper(),
         }
-        tahmini = tutar_sor("  Tahmini birim fiyat (yoksa boş): ",
-                            bos_olabilir=True)
+        tahmini = tutar_sor("  Tahmini birim fiyat (yoksa boş): ", bos_olabilir=True)
         if tahmini is not None:
             kalem["tahmini_birim_fiyat"] = tahmini
         kalemler.append(kalem)
@@ -591,8 +618,10 @@ def menu_talep_ac(servis):
             break
         except GecersizGirisError as hata:
             hata_yaz(hata)
-    print(f"Talep açıldı: {talep.talep_no} · {talep.durum} · "
-          f"{len(talep.talep_kalemleri)} kalem")
+    print(
+        f"Talep açıldı: {talep.talep_no} · {talep.durum} · "
+        f"{len(talep.talep_kalemleri)} kalem"
+    )
 
 
 def menu_talep_onayla(servis):
@@ -647,8 +676,9 @@ def menu_teklif_kaydet(servis):
     kalemler = kalemleri_sor(servis, tavan_sor=False)
     while True:
         try:
-            teklif = servis.teklif_kaydet(tedarikci_kodu, kalemler,
-                                          tedarikci_teklif_no=tedarikci_teklif_no)
+            teklif = servis.teklif_kaydet(
+                tedarikci_kodu, kalemler, tedarikci_teklif_no=tedarikci_teklif_no
+            )
             break
         except KayitBulunamadiError as hata:
             hata_yaz(hata)
@@ -658,8 +688,10 @@ def menu_teklif_kaydet(servis):
             hata_yaz(hata)
             print("Kalemleri yeniden girin.")
             kalemler = kalemleri_sor(servis, tavan_sor=False)
-    print(f"Teklif kaydedildi: {teklif.teklif_no} · {teklif.durum} "
-          f"· toplam {teklif.genel_toplam()}")
+    print(
+        f"Teklif kaydedildi: {teklif.teklif_no} · {teklif.durum} "
+        f"· toplam {teklif.genel_toplam()}"
+    )
 
 
 def menu_teklif_reddet(servis):
@@ -686,6 +718,7 @@ def menu_teklif_reddet(servis):
 # Ödeme (v1b)
 # ---------------------------------------------------------------------------
 
+
 def odeme_bekleyenleri_yazdir(servis, tedarikci_kodu=None):
     """Ödeme bekleyen faturaları kalan borçlarıyla yazar (O6).
 
@@ -701,9 +734,11 @@ def odeme_bekleyenleri_yazdir(servis, tedarikci_kodu=None):
         siparis = servis.siparis_bul(fatura.siparis_no)
         if tedarikci_kodu is not None and siparis.tedarikci_kodu != tedarikci_kodu:
             continue
-        print(f"  {fatura.fatura_no} · {siparis.tedarikci_kodu} · toplam "
-              f"{fatura.genel_toplam()} · kalan "
-              f"{servis.fatura_kalan_borc(fatura.fatura_no)}")
+        print(
+            f"  {fatura.fatura_no} · {siparis.tedarikci_kodu} · toplam "
+            f"{fatura.genel_toplam()} · kalan "
+            f"{servis.fatura_kalan_borc(fatura.fatura_no)}"
+        )
         sayi += 1
     return sayi
 
@@ -724,8 +759,7 @@ def odeme_kalemlerini_sor(servis):
     """
     kalemler = []
     while True:
-        fatura_no = input(
-            "Fatura numarası (bitirmek için boş Enter): ").strip().upper()
+        fatura_no = input("Fatura numarası (bitirmek için boş Enter): ").strip().upper()
         if not fatura_no:
             return kalemler
         try:
@@ -733,10 +767,12 @@ def odeme_kalemlerini_sor(servis):
         except KayitBulunamadiError as hata:
             hata_yaz(hata)
             continue
-        kalemler.append({
-            "fatura_no": fatura_no,
-            "tutar": tutar_sor("  Ödenen tutar: "),
-        })
+        kalemler.append(
+            {
+                "fatura_no": fatura_no,
+                "tutar": tutar_sor("  Ödenen tutar: "),
+            }
+        )
 
 
 def menu_odeme_kaydet(servis):
@@ -765,19 +801,24 @@ def menu_odeme_kaydet(servis):
         if not odeme_notu.strip():
             odeme_notu = None
         try:
-            odeme = servis.odeme_kaydet(tedarikci_kodu, kalemler, odeme_yontemi,
-                                        odeme_notu=odeme_notu)
+            odeme = servis.odeme_kaydet(
+                tedarikci_kodu, kalemler, odeme_yontemi, odeme_notu=odeme_notu
+            )
             break
         except KayitBulunamadiError as hata:
             hata_yaz(hata)
             tedarikci_kodu = tedarikci_sec(servis)
         except GecersizGirisError as hata:
             hata_yaz(hata)
-    print(f"Ödeme kaydedildi: {odeme.odeme_no} · {odeme.odeme_yontemi} "
-          f"· toplam {odeme.toplam()}")
+    print(
+        f"Ödeme kaydedildi: {odeme.odeme_no} · {odeme.odeme_yontemi} "
+        f"· toplam {odeme.toplam()}"
+    )
     for kalem in odeme.odeme_kalemleri:
-        print(f"  {kalem.fatura_no}: ödenen {kalem.tutar} · kalan "
-              f"{servis.fatura_kalan_borc(kalem.fatura_no)}")
+        print(
+            f"  {kalem.fatura_no}: ödenen {kalem.tutar} · kalan "
+            f"{servis.fatura_kalan_borc(kalem.fatura_no)}"
+        )
 
 
 def menu_odeme_bekleyen_faturalar(servis):
@@ -793,6 +834,7 @@ def menu_odeme_bekleyen_faturalar(servis):
 # ---------------------------------------------------------------------------
 # Kararlar
 # ---------------------------------------------------------------------------
+
 
 def menu_fatura_ayrintisi(servis):
     """Faturanın bloke ayrıntısını kalem kalem gösterir (E63).
@@ -881,20 +923,24 @@ def menu_karantina_karari(servis):
         miktar = tutar_sor("Miktar: ")
         gerekce, notu = gerekce_sor(KARANTINA_KARAR_GEREKCELERI[karar])
         try:
-            kayit = servis.karantina_karari_ver(mal_kabul.mal_kabul_no, kalem_no,
-                                                karar, miktar, gerekce, notu)
+            kayit = servis.karantina_karari_ver(
+                mal_kabul.mal_kabul_no, kalem_no, karar, miktar, gerekce, notu
+            )
             break
         except GecersizGirisError as hata:
             hata_yaz(hata)
 
-    print(f"Karar kaydedildi: {kayit.mal_kabul_no} kalem "
-          f"{kayit.mal_kabul_kalem_no} · {kayit.karar} {kayit.miktar}")
+    print(
+        f"Karar kaydedildi: {kayit.mal_kabul_no} kalem "
+        f"{kayit.mal_kabul_kalem_no} · {kayit.karar} {kayit.miktar}"
+    )
 
 
 # ---------------------------------------------------------------------------
 # İptaller (zincir tersten: ödeme → fatura → mal kabul → sipariş → teklif
 # → talep, R3)
 # ---------------------------------------------------------------------------
+
 
 def menu_odeme_iptal(servis):
     """Ödemeyi gerekçeyle iptal ettirir (ters kayıt, v1b).
@@ -1020,6 +1066,7 @@ def menu_talep_iptal(servis):
 # Bekleyen işler listeleri (ilke 10)
 # ---------------------------------------------------------------------------
 
+
 def menu_bekleyen_faturalar(servis):
     """Malı gelmemiş, eşleşme bekleyen faturaları listeler.
 
@@ -1031,8 +1078,10 @@ def menu_bekleyen_faturalar(servis):
         print("Eşleşme bekleyen fatura yok.")
         return
     for fatura in faturalar:
-        print(f"{fatura.fatura_no} · {fatura.siparis_no} · tedarikçi no "
-              f"{fatura.tedarikci_fatura_no} · toplam {fatura.genel_toplam()}")
+        print(
+            f"{fatura.fatura_no} · {fatura.siparis_no} · tedarikçi no "
+            f"{fatura.tedarikci_fatura_no} · toplam {fatura.genel_toplam()}"
+        )
 
 
 def menu_bloke_faturalar(servis):
@@ -1046,9 +1095,11 @@ def menu_bloke_faturalar(servis):
         print("Bloke fatura yok.")
         return
     for fatura in faturalar:
-        print(f"{fatura.fatura_no} · {fatura.siparis_no} · toplam "
-              f"{fatura.genel_toplam()} · neden: "
-              f"{', '.join(fatura.bloke_neden_kodlari)}")
+        print(
+            f"{fatura.fatura_no} · {fatura.siparis_no} · toplam "
+            f"{fatura.genel_toplam()} · neden: "
+            f"{', '.join(fatura.bloke_neden_kodlari)}"
+        )
 
 
 def menu_karantinadakiler(servis):
@@ -1062,9 +1113,11 @@ def menu_karantinadakiler(servis):
         print("Karantinada bekleyen mal yok.")
         return
     for satir in satirlar:
-        print(f"{satir.mal_kabul_no} kalem {satir.mal_kabul_kalem_no} "
-              f"({satir.siparis_no}): {nedenli_metin(satir.kalanlar)} "
-              f"· toplam {satir.kalan_miktar()}")
+        print(
+            f"{satir.mal_kabul_no} kalem {satir.mal_kabul_kalem_no} "
+            f"({satir.siparis_no}): {nedenli_metin(satir.kalanlar)} "
+            f"· toplam {satir.kalan_miktar()}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1153,7 +1206,3 @@ def menuyu_baslat():
             hata_yaz(hata)
         except Vazgecildi:
             print("Ana menüye dönülüyor.")
-
-
-if __name__ == "__main__":
-    menuyu_baslat()

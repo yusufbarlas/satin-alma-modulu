@@ -3,12 +3,12 @@
 Ayar değişince kod değişmez (ilke 6). Bu dosyada hesap,
 fonksiyon ve dosya işi yoktur.
 """
+
 from decimal import Decimal
 
 KALEM_NO_ARTISI = 10
 VERI_SURUMU = 2
 VERI_DOSYASI = "veri.json"
-TEST_VERI_DOSYASI = "test_veri.json"
 KUCUK_FARK_ESIGI = Decimal("10")
 
 ONEKLER = {
@@ -134,12 +134,3 @@ KARANTINA_KARAR_GEREKCELERI = {
         "DIGER": "Diğer",
     },
 }
-
-
-if __name__ == "__main__":
-    deneme = ONEKLER["siparis"]
-    print(deneme)
-
-    deneme1 = TOLERANSLAR["SARF"]["fiyat_ust_yuzde"]
-    print(deneme1)
-    print(type(deneme1))
