@@ -7,3 +7,5 @@ notlar/
 *.egg-info/
 satin_alma.log
 olaylar.jsonl
+.coverage
+htmlcov/
