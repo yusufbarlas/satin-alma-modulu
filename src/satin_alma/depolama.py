@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
@@ -39,6 +40,8 @@ from satin_alma.modeller import (
     TeklifKalemi,
     ToleransKopyasi,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def sozluge_cevir(veri: dict[str, Any]) -> dict[str, Any]:
@@ -95,6 +98,7 @@ def kaydet(veri: dict[str, Any], dosya_yolu: str | Path) -> None:
             os.fsync(dosya.fileno())
         os.replace(gecici_yol, dosya_yolu)
     except OSError as hata:
+        logger.exception("Veri dosyası yazılamadı: %s", dosya_yolu)
         if os.path.exists(gecici_yol):
             os.remove(gecici_yol)
         raise DepolamaError(
@@ -508,6 +512,7 @@ def yukle(dosya_yolu: str | Path) -> dict[str, Any]:
     except FileNotFoundError:
         return bos_veri_olustur()
     except json.JSONDecodeError as hata:
+        logger.exception("Veri dosyası okunamadı (JSON bozuk): %s", dosya_yolu)
         raise DepolamaError(
             f"Veri dosyası okunamadı (JSON bozuk): {dosya_yolu}",
             kod="10a",
@@ -516,7 +521,8 @@ def yukle(dosya_yolu: str | Path) -> dict[str, Any]:
         if ham_veri["veri_surumu"] == 1:
             ham_veri = surum_1den_2ye(ham_veri)
         veri = nesneye_cevir(ham_veri)
-    except (KeyError, InvalidOperation, TypeError) as hata:
+    except (KeyError, InvalidOperation, TypeError, ValueError) as hata:
+        logger.exception("Veri dosyasının yapısı bozuk: %s", dosya_yolu)
         raise DepolamaError(
             f"Veri dosyasının yapısı bozuk: {dosya_yolu}",
             kod="10c",

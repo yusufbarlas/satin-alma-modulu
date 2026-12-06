@@ -3313,3 +3313,92 @@ def test_hata_kodu_verilmeden_satin_alma_hatasi_kurulamaz():
     taşımak zorunda; kodsuz kurulursa TypeError (E127)."""
     with pytest.raises(TypeError):
         GecersizGirisError("Ad boş")  # type: ignore[call-arg]
+
+
+def test_olay_kaydi_olusma_durum_degisikligi_ve_iptali_yazar(tmp_path):
+    """E143 — her başarılı kayıtta değişen belgeler olaylar.jsonl'a yazılır.
+
+    Başlangıç verisi tedarikçi ve siparişleri oluşturur; sonra bir talep
+    açılıp onaylanır ve iptal edilir. Dosyada OLUSTURULDU, DURUM_DEGISTI
+    (TASLAK → ONAYLANDI) ve IPTAL_EDILDI satırları olmalı; veri.json'ın
+    yanında durmalı.
+    """
+    servis = baslangic_verisini_kur(tmp_path / "veri.json")
+    talep = servis.talep_ac(
+        "Ahmet",
+        [
+            {
+                "malzeme_adi": "Toner",
+                "miktar": Decimal("2"),
+                "birim": "adet",
+                "kategori": "SARF",
+            }
+        ],
+        tarih="2026-11-02",
+    )
+    servis.talep_onayla(talep.talep_no, tarih="2026-11-02")
+    servis.talep_iptal_et(talep.talep_no, "VAZGECILDI", tarih="2026-11-03")
+
+    olay_dosyasi = tmp_path / "olaylar.jsonl"
+    olaylar = [
+        json.loads(satir)
+        for satir in olay_dosyasi.read_text(encoding="utf-8").splitlines()
+    ]
+    talep_olaylari = [
+        (olay["olay"], olay["eski_durum"], olay["yeni_durum"])
+        for olay in olaylar
+        if olay["belge_no"] == talep.talep_no
+    ]
+    assert talep_olaylari == [
+        ("OLUSTURULDU", None, "TASLAK"),
+        ("DURUM_DEGISTI", "TASLAK", "ONAYLANDI"),
+        ("IPTAL_EDILDI", "ONAYLANDI", "ONAYLANDI"),
+    ]
+    assert all(olay["kullanici"] is None for olay in olaylar)
+
+
+def test_kayit_hata_verince_olay_yazilmaz(tmp_path, monkeypatch):
+    """E143 + B4 — veri kaydedilemezse olay da yazılmaz.
+
+    Disk dolu taklidiyle kayıt 10b verir; bellek geri yüklenir ve olay
+    dosyasına yeni satır eklenmez.
+    """
+    servis = baslangic_verisini_kur(tmp_path / "veri.json")
+    olay_dosyasi = tmp_path / "olaylar.jsonl"
+    onceki_satirlar = olay_dosyasi.read_text(encoding="utf-8")
+
+    def sahte_kaydet(veri, dosya_yolu):
+        """Disk dolu taklidi: her çağrıda 10b atar."""
+        raise DepolamaError("Kaydedilemedi: disk dolu (test)", kod="10b")
+
+    monkeypatch.setattr("satin_alma.servis.kaydet", sahte_kaydet)
+    with pytest.raises(DepolamaError):
+        servis.tedarikci_ekle("Yeni Tedarikçi")
+    assert olay_dosyasi.read_text(encoding="utf-8") == onceki_satirlar
+
+
+def test_bozuk_json_loglanir_ve_10a_verir(tmp_path, caplog):
+    """E143 — bozuk veri dosyası ERROR seviyesinde, hata ayrıntısıyla loglanır."""
+    dosya_yolu = tmp_path / "veri.json"
+    dosya_yolu.write_text("{ bozuk", encoding="utf-8")
+
+    with pytest.raises(DepolamaError) as hata_bilgisi:
+        yukle(dosya_yolu)
+    assert hata_bilgisi.value.kod == "10a"
+    assert any(
+        kayit.levelname == "ERROR" and kayit.exc_info for kayit in caplog.records
+    )
+
+
+def test_gecersiz_durum_kodlu_veri_dosyasi_10c_hatasi_verir(tmp_path):
+    """E141 + E143 — dosyadaki durum enum'da yoksa ValueError değil 10c gelir."""
+    dosya_yolu = tmp_path / "veri.json"
+    servis = baslangic_verisini_kur(dosya_yolu)
+    ham_veri = json.loads(dosya_yolu.read_text(encoding="utf-8"))
+    ham_veri["siparisler"][0]["durum"] = "BILINMEYEN"
+    dosya_yolu.write_text(json.dumps(ham_veri), encoding="utf-8")
+    del servis
+
+    with pytest.raises(DepolamaError) as hata_bilgisi:
+        yukle(dosya_yolu)
+    assert hata_bilgisi.value.kod == "10c"

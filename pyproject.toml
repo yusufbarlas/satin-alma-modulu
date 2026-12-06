@@ -19,7 +19,7 @@ dev = [
 ]
 
 [project.scripts]
-satin-alma = "satin_alma.ana:menuyu_baslat"
+satin-alma = "satin_alma.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

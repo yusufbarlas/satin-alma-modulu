@@ -1151,6 +1151,8 @@ def menu_karantinadakiler(servis: SatinAlmaServisi) -> None:
 # Ana menü
 # ---------------------------------------------------------------------------
 
+MENU_AYRACI = "=" * 40
+
 MENU_SECENEKLERI = [
     (None, "Talep ve teklif", None),
     ("1", "Talep aç", menu_talep_ac),
@@ -1197,7 +1199,8 @@ def menuyu_baslat() -> None:
     Vazgecildi burada yakalanır ve menüye dönülür (E132). Genel except
     Exception yok. Seçenekler akış sırasıyla gruplanır (talep → ödeme →
     listeler → iptaller); numarası None olan satır grup başlığıdır,
-    seçilemez.
+    seçilemez. Her menünün üstünde ayraç çizgisi durur; önceki işlemin
+    sonucu menüden ayrı okunur (E132 bulgu 7).
     """
     try:
         servis = SatinAlmaServisi(VERI_DOSYASI)
@@ -1207,6 +1210,7 @@ def menuyu_baslat() -> None:
 
     while True:
         print()
+        print(MENU_AYRACI)
         for numara, baslik, _ in MENU_SECENEKLERI:
             if numara is None:
                 print(f"— {baslik} —")

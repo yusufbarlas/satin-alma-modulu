@@ -18,6 +18,7 @@ from satin_alma.ayarlar import (
     KARAR_GEREKCELERI,
     KUCUK_FARK_ESIGI,
     ODEME_YONTEMLERI,
+    OLAY_DOSYASI_ADI,
     ONEKLER,
     TOLERANSLAR,
     IskontoTuru,
@@ -62,6 +63,7 @@ from satin_alma.modeller import (
     TeklifKalemi,
     ToleransKopyasi,
 )
+from satin_alma.olaylar import DurumOzeti, olaylari_bul, olaylari_yaz
 from satin_alma.para import iskontoyu_dogrula, net_fiyat_hesapla
 
 # Menüden (ve v3a'da API'den) gelen kalem sözlüğü; alanlar servis içinde
@@ -153,6 +155,7 @@ class SatinAlmaServisi:
             DepolamaError: Dosya bozuksa ya da sürümü uyumsuzsa (10a, 10c).
         """
         self.dosya_yolu = dosya_yolu
+        self.olay_dosyasi = Path(dosya_yolu).with_name(OLAY_DOSYASI_ADI)
         self._yukle()
 
     def _yukle(self) -> None:
@@ -198,10 +201,13 @@ class SatinAlmaServisi:
         for odeme in veri["odemeler"]:
             self.odemeler[odeme.odeme_no] = odeme
 
+        self._son_ozet = self._durum_ozeti()
+
     def _kaydet(self) -> None:
         """Bellekteki bütün veriyi dosyaya yazar.
 
-        Sözlükler listeye çevrilir, depolama.kaydet çağrılır. Her başarılı
+        Sözlükler listeye çevrilir, depolama.kaydet çağrılır; kayıt başarılıysa
+        önceki durum özetiyle farklar olaylar.jsonl'a yazılır (E143). Her başarılı
         işlemin son adımıdır (E61, E91). Yazma hata verirse bellek dosyadan
         yeniden yüklenir, sonra hata yukarı iletilir (B4): bellekte dosyada
         olmayan bir "hayalet" belge ya da artmış sayaç kalmaz. Dosyanın son
@@ -227,6 +233,38 @@ class SatinAlmaServisi:
         except DepolamaError:
             self._yukle()
             raise
+        simdiki = self._durum_ozeti()
+        olaylari_yaz(self.olay_dosyasi, olaylari_bul(self._son_ozet, simdiki))
+        self._son_ozet = simdiki
+
+    def _durum_ozeti(self) -> DurumOzeti:
+        """Bütün belgelerin durumunu ve iptal bilgisini tek sözlükte toplar.
+
+        _kaydet bir önceki özetle karşılaştırıp olayları bulur (E143);
+        hangi metot neyi değiştirdiyse hepsi yakalanır.
+
+        Returns:
+            (belge türü, belge no) → (durum ya da None, iptal edildi mi).
+        """
+        ozet: DurumOzeti = {}
+        for tedarikci_kodu in self.tedarikciler:
+            ozet[("tedarikci", tedarikci_kodu)] = (None, False)
+        for no, talep in self.talepler.items():
+            ozet[("talep", no)] = (talep.durum, talep.iptal_bilgisi.iptal_edildi)
+        for no, teklif in self.teklifler.items():
+            ozet[("teklif", no)] = (teklif.durum, teklif.iptal_bilgisi.iptal_edildi)
+        for no, siparis in self.siparisler.items():
+            ozet[("siparis", no)] = (
+                siparis.durum,
+                siparis.iptal_bilgisi.iptal_edildi,
+            )
+        for no, mal_kabul in self.mal_kabuller.items():
+            ozet[("mal_kabul", no)] = (None, mal_kabul.iptal_bilgisi.iptal_edildi)
+        for no, fatura in self.faturalar.items():
+            ozet[("fatura", no)] = (fatura.durum, fatura.iptal_bilgisi.iptal_edildi)
+        for no, odeme in self.odemeler.items():
+            ozet[("odeme", no)] = (None, odeme.iptal_bilgisi.iptal_edildi)
+        return ozet
 
     def _numara_ver(self, onek: str) -> str:
         """Önekin sayacını bir artırır ve sıradaki belge numarasını döndürür.

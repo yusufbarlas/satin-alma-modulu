@@ -4,8 +4,10 @@ Ayar değişince kod değişmez (ilke 6). Bu dosyada hesap ve dosya işi
 yoktur; kapalı kod listeleri etiketli enum olarak burada durur (E141).
 """
 
+import os
 from decimal import Decimal
 from enum import StrEnum
+from pathlib import Path
 from typing import Self
 
 
@@ -73,7 +75,12 @@ class KapidaRedNedeni(EtiketliEnum):
 
 KALEM_NO_ARTISI = 10
 VERI_SURUMU = 2
-VERI_DOSYASI = "veri.json"
+# Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
+# terminalin bulunduğu klasördeki varsayılan ad kullanılır.
+VERI_DOSYASI = Path(os.environ.get("SATIN_ALMA_VERI", "veri.json"))
+LOG_DOSYASI = Path(os.environ.get("SATIN_ALMA_LOG", "satin_alma.log"))
+LOG_SEVIYESI = os.environ.get("SATIN_ALMA_LOG_SEVIYESI", "INFO")
+OLAY_DOSYASI_ADI = "olaylar.jsonl"
 KUCUK_FARK_ESIGI = Decimal("10")
 
 ONEKLER = {
