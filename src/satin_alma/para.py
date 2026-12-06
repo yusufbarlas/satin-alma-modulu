@@ -1,10 +1,10 @@
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from satin_alma.ayarlar import ISKONTO_TURLERI
+from satin_alma.ayarlar import ISKONTO_TURLERI, IskontoTuru
 from satin_alma.hatalar import GecersizGirisError
 
 
-def tutara_cevir(metin):
+def tutara_cevir(metin: str) -> Decimal:
     """Türkçe biçimde yazılmış tutarı Decimal'e çevirir (E105).
 
     Virgül ondalık ayracıdır (en fazla bir tane); nokta sadece binlik
@@ -81,13 +81,15 @@ def tutara_cevir(metin):
     return tutar
 
 
-def tutar_yuvarla(tutar):
+def tutar_yuvarla(tutar: Decimal) -> Decimal:
     """Tutarı 2 haneye yuvarlar; 5 ve üstü yukarı (ROUND_HALF_UP)."""
     yuvarlanmis_tutar = tutar.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return yuvarlanmis_tutar
 
 
-def net_fiyat_hesapla(birim_fiyat, iskonto_turu, iskonto_degeri):
+def net_fiyat_hesapla(
+    birim_fiyat: Decimal, iskonto_turu: IskontoTuru, iskonto_degeri: Decimal
+) -> Decimal:
     """İskontolu (net) birim fiyatı hesaplar; yuvarlamaz (E30).
 
     Args:
@@ -114,7 +116,9 @@ def net_fiyat_hesapla(birim_fiyat, iskonto_turu, iskonto_degeri):
     return net_fiyat
 
 
-def iskontoyu_dogrula(birim_fiyat, iskonto_turu, iskonto_degeri):
+def iskontoyu_dogrula(
+    birim_fiyat: Decimal, iskonto_turu: str | IskontoTuru, iskonto_degeri: Decimal
+) -> None:
     """İskontonun kurala uyduğunu kontrol eder; net fiyat her zaman > 0 kalır (E32).
 
     Kural: ORAN için 0 ≤ değer < 100, TUTAR için 0 ≤ değer < birim fiyat.

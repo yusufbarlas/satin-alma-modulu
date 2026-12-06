@@ -17,7 +17,7 @@ class SatinAlmaError(Exception):
         kod: Zorunlu hata kodu, ör. "3b"; hata.kod alanında durur.
     """
 
-    def __init__(self, mesaj, kod):
+    def __init__(self, mesaj: str, kod: str) -> None:
         super().__init__(mesaj)
         self.kod = kod
 

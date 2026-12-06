@@ -12,6 +12,7 @@ from decimal import Decimal
 
 import pytest
 
+from satin_alma.ayarlar import KapidaRedNedeni, KarantinaNedeni
 from satin_alma.depolama import bos_veri_olustur, kaydet, yukle
 from satin_alma.hatalar import (
     DepolamaError,
@@ -924,7 +925,7 @@ def test_c2(tmp_path):
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("1")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("1")),
     ]
     assert mal_kabul_kalemi.kapida_redler == []
 
@@ -949,10 +950,10 @@ def test_c3(tmp_path):
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("2")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("2")),
     ]
     assert mal_kabul_kalemi.kapida_redler == [
-        NedenliMiktar(neden="ASIRI_TESLIMAT", miktar=Decimal("2")),
+        NedenliMiktar(neden=KapidaRedNedeni.ASIRI_TESLIMAT, miktar=Decimal("2")),
     ]
 
 
@@ -976,8 +977,8 @@ def test_c4(tmp_path):
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("2")),
-        NedenliMiktar(neden="IADE_BEKLIYOR", miktar=Decimal("2")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("2")),
+        NedenliMiktar(neden=KarantinaNedeni.IADE_BEKLIYOR, miktar=Decimal("2")),
     ]
     assert mal_kabul_kalemi.kapida_redler == []
 
@@ -1001,7 +1002,7 @@ def test_c5(tmp_path):
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("1050")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("30")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("30")),
     ]
     assert mal_kabul_sonucu.kova_sonuclari[10].belirleyici_sinir == "MIKTAR_TAVANI"
 
@@ -1024,7 +1025,7 @@ def test_c6(tmp_path):
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("110")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("2.5")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("2.5")),
     ]
 
 
@@ -1083,7 +1084,7 @@ def test_c8(tmp_path):
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("11")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("2")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("2")),
     ]
     assert mal_kabul_kalemi.kapida_redler == []
 
@@ -1129,7 +1130,7 @@ def test_c9(tmp_path):
 
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("8")
     assert mal_kabul_kalemi.kapida_redler == [
-        NedenliMiktar(neden="YANLIS_URUN", miktar=Decimal("2")),
+        NedenliMiktar(neden=KapidaRedNedeni.YANLIS_URUN, miktar=Decimal("2")),
     ]
     assert kaydedilen_fatura.durum == "BLOKE"
     assert kaydedilen_fatura.bloke_neden_kodlari == ["MIKTAR_FAZLA"]
@@ -1156,7 +1157,7 @@ def test_c10(tmp_path):
     assert mal_kabul_kalemi.siparis_kalem_no == 20
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("4")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("1")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("1")),
     ]
     assert mal_kabul_kalemi.kapida_redler == []
 
@@ -1969,7 +1970,7 @@ def test_e15(tmp_path):
     assert yeni_siparis.siparis_kalemleri[0].birim == "adet"
     assert mal_kabul_kalemi.kabul_edilen_miktar == Decimal("16")
     assert mal_kabul_kalemi.karantinalar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("1")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("1")),
     ]
 
 
@@ -2144,7 +2145,7 @@ def test_g2(tmp_path):
     assert karantina_satiri.mal_kabul_no == "MKB-0001"
     assert karantina_satiri.mal_kabul_kalem_no == 10
     assert karantina_satiri.kalanlar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("1")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("1")),
     ]
 
     servis_c7 = baslangic_verisini_kur(tmp_path / "c7.json")
@@ -2167,7 +2168,7 @@ def test_g2(tmp_path):
     karantina_satiri = servis_c7.karantinadakileri_listele()[0]
 
     assert karantina_satiri.kalanlar == [
-        NedenliMiktar(neden="KARAR_BEKLIYOR", miktar=Decimal("1")),
+        NedenliMiktar(neden=KarantinaNedeni.KARAR_BEKLIYOR, miktar=Decimal("1")),
     ]
     assert karantina_satiri.kalan_miktar() == Decimal("1")
 
@@ -3311,4 +3312,4 @@ def test_hata_kodu_verilmeden_satin_alma_hatasi_kurulamaz():
     """Deneme köşesinden taşındı (hatalar.py, E146): her hata bir kod
     taşımak zorunda; kodsuz kurulursa TypeError (E127)."""
     with pytest.raises(TypeError):
-        GecersizGirisError("Ad boş")
+        GecersizGirisError("Ad boş")  # type: ignore[call-arg]

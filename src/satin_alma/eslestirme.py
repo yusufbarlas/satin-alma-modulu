@@ -8,8 +8,31 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 
-from satin_alma.modeller import NedenliMiktar
+from satin_alma.ayarlar import (
+    BulguNedeni,
+    EtiketliEnum,
+    KapidaRedNedeni,
+    KarantinaNedeni,
+)
+from satin_alma.modeller import (
+    Fatura,
+    FaturaDurumu,
+    FaturaKalemi,
+    NedenliMiktar,
+    Siparis,
+    SiparisKalemi,
+    ToleransKopyasi,
+)
 from satin_alma.para import net_fiyat_hesapla
+
+
+class SinirTuru(EtiketliEnum):
+    """İzni belirleyen (en küçük) sınırın türü."""
+
+    YUZDE = "YUZDE", "Yüzde sınırı"
+    TL_TAVANI = "TL_TAVANI", "TL tavanı"
+    MIKTAR_TAVANI = "MIKTAR_TAVANI", "Miktar tavanı"
+    KUCUK_FARK = "KUCUK_FARK", "Küçük fark eşiği"
 
 
 @dataclass
@@ -35,7 +58,7 @@ class Bulgu:
     """
 
     kalem_no: int
-    neden_kodu: str
+    neden_kodu: BulguNedeni
     beklenen: Decimal
     gerceklesen: Decimal
     izin_verilen_sapma: Decimal
@@ -71,7 +94,7 @@ class EslestirmeSonucu:
 
     kalem_sonuclari: list[KalemSonucu]
 
-    def bulgular(self):
+    def bulgular(self) -> list[Bulgu]:
         """Bütün kalemlerin bulgularını tek düz listede toplar.
 
         Returns:
@@ -82,7 +105,7 @@ class EslestirmeSonucu:
             tum_bulgular.extend(kalem_sonucu.bulgular)
         return tum_bulgular
 
-    def neden_kodlari(self):
+    def neden_kodlari(self) -> list[BulguNedeni]:
         """Bulgulardaki neden kodlarını tekrarsız olarak verir.
 
         Sıra, kodların ilk görüldüğü sıradır; böylece aynı fatura
@@ -98,7 +121,7 @@ class EslestirmeSonucu:
                 kodlar.append(bulgu.neden_kodu)
         return kodlar
 
-    def durum(self):
+    def durum(self) -> FaturaDurumu:
         """Faturanın eşleştirme sonucunu verir.
 
         Tek kalemde bile Bulgu varsa bütün fatura bloke olur.
@@ -107,8 +130,8 @@ class EslestirmeSonucu:
             Bulgu yoksa "ONAYLANDI", en az bir Bulgu varsa "BLOKE".
         """
         if not self.bulgular():
-            return "ONAYLANDI"
-        return "BLOKE"
+            return FaturaDurumu.ONAYLANDI
+        return FaturaDurumu.BLOKE
 
 
 class EslestirmeKurali(ABC):
@@ -120,8 +143,12 @@ class EslestirmeKurali(ABC):
 
     @abstractmethod
     def kontrol_et(
-        self, siparis_kalemi, fatura_kalemi, kabul_toplami, faturalanan_toplam
-    ):
+        self,
+        siparis_kalemi: SiparisKalemi,
+        fatura_kalemi: FaturaKalemi,
+        kabul_toplami: Decimal,
+        faturalanan_toplam: Decimal,
+    ) -> list[Bulgu]:
         """Bir fatura kalemini kontrol eder.
 
         Args:
@@ -145,8 +172,12 @@ class MiktarKurali(EslestirmeKurali):
     """
 
     def kontrol_et(
-        self, siparis_kalemi, fatura_kalemi, kabul_toplami, faturalanan_toplam
-    ):
+        self,
+        siparis_kalemi: SiparisKalemi,
+        fatura_kalemi: FaturaKalemi,
+        kabul_toplami: Decimal,
+        faturalanan_toplam: Decimal,
+    ) -> list[Bulgu]:
         """Faturalanan toplam kabul edilen toplamı aşarsa Bulgu verir.
 
         siparis_kalemi kullanılmaz; imza ortak olduğu için durur.
@@ -159,7 +190,7 @@ class MiktarKurali(EslestirmeKurali):
             bulgular.append(
                 Bulgu(
                     kalem_no=fatura_kalemi.kalem_no,
-                    neden_kodu="MIKTAR_FAZLA",
+                    neden_kodu=BulguNedeni.MIKTAR_FAZLA,
                     beklenen=kabul_toplami,
                     gerceklesen=faturalanan_toplam,
                     izin_verilen_sapma=Decimal("0"),
@@ -169,7 +200,9 @@ class MiktarKurali(EslestirmeKurali):
         return bulgular
 
 
-def en_kucuk_siniri_bul(sinirlar):
+def en_kucuk_siniri_bul(
+    sinirlar: dict[SinirTuru, Decimal | None],
+) -> tuple[Decimal | None, SinirTuru | None]:
     """Tanımlı sınırlar arasından en küçüğünü ve adını bulur.
 
     Değeri None olan sınır tanımsızdır, atlanır. Eşitlikte sözlükte
@@ -183,15 +216,15 @@ def en_kucuk_siniri_bul(sinirlar):
         (en küçük değer, sınırın adı); hiç tanımlı sınır yoksa
         (None, None).
     """
-    en_kucuk_anahtar = None
-    for anahtar in sinirlar:
-        if sinirlar[anahtar] is None:
+    en_kucuk_anahtar: SinirTuru | None = None
+    en_kucuk_deger: Decimal | None = None
+    for anahtar, deger in sinirlar.items():
+        if deger is None:
             continue
-        if en_kucuk_anahtar is None or sinirlar[anahtar] < sinirlar[en_kucuk_anahtar]:
+        if en_kucuk_deger is None or deger < en_kucuk_deger:
             en_kucuk_anahtar = anahtar
-    if en_kucuk_anahtar is None:
-        return None, None
-    return sinirlar[en_kucuk_anahtar], en_kucuk_anahtar
+            en_kucuk_deger = deger
+    return en_kucuk_deger, en_kucuk_anahtar
 
 
 class FiyatKurali(EslestirmeKurali):
@@ -204,8 +237,12 @@ class FiyatKurali(EslestirmeKurali):
     """
 
     def kontrol_et(
-        self, siparis_kalemi, fatura_kalemi, kabul_toplami, faturalanan_toplam
-    ):
+        self,
+        siparis_kalemi: SiparisKalemi,
+        fatura_kalemi: FaturaKalemi,
+        kabul_toplami: Decimal,
+        faturalanan_toplam: Decimal,
+    ) -> list[Bulgu]:
         """Fiyat izin verilen aralığın dışındaysa Bulgu verir.
 
         İzin = en büyüğü(en küçüğü(yüzde izni, TL izni), eşik izni).
@@ -245,19 +282,21 @@ class FiyatKurali(EslestirmeKurali):
 
         tl_izni = None if fiyat_ust_tl is None else fiyat_ust_tl / fatura_kalemi.miktar
 
-        izin, sinir = en_kucuk_siniri_bul({"YUZDE": yuzde_izni, "TL_TAVANI": tl_izni})
+        izin, sinir = en_kucuk_siniri_bul(
+            {SinirTuru.YUZDE: yuzde_izni, SinirTuru.TL_TAVANI: tl_izni}
+        )
         if izin is None:
             izin = Decimal("0")
 
         if izin < esik_izni:
             izin = esik_izni
-            sinir = "KUCUK_FARK"
+            sinir = SinirTuru.KUCUK_FARK
 
         if fatura_net > siparis_net + izin:
             bulgular.append(
                 Bulgu(
                     kalem_no=fatura_kalemi.kalem_no,
-                    neden_kodu="FIYAT_YUKSEK",
+                    neden_kodu=BulguNedeni.FIYAT_YUKSEK,
                     beklenen=siparis_net,
                     gerceklesen=fatura_net,
                     izin_verilen_sapma=izin,
@@ -273,17 +312,19 @@ class FiyatKurali(EslestirmeKurali):
 
         tl_izni = None if fiyat_alt_tl is None else fiyat_alt_tl / fatura_kalemi.miktar
 
-        izin, sinir = en_kucuk_siniri_bul({"YUZDE": yuzde_izni, "TL_TAVANI": tl_izni})
+        izin, sinir = en_kucuk_siniri_bul(
+            {SinirTuru.YUZDE: yuzde_izni, SinirTuru.TL_TAVANI: tl_izni}
+        )
 
         if (izin is not None) and (izin < esik_izni):
             izin = esik_izni
-            sinir = "KUCUK_FARK"
+            sinir = SinirTuru.KUCUK_FARK
 
         if (izin is not None) and (fatura_net < siparis_net - izin):
             bulgular.append(
                 Bulgu(
                     kalem_no=fatura_kalemi.kalem_no,
-                    neden_kodu="FIYAT_DUSUK",
+                    neden_kodu=BulguNedeni.FIYAT_DUSUK,
                     beklenen=siparis_net,
                     gerceklesen=fatura_net,
                     izin_verilen_sapma=izin,
@@ -294,7 +335,12 @@ class FiyatKurali(EslestirmeKurali):
         return bulgular
 
 
-def kurallari_uygula(siparis, fatura, kabul_toplamlari, faturalanan_toplamlar):
+def kurallari_uygula(
+    siparis: Siparis,
+    fatura: Fatura,
+    kabul_toplamlari: dict[int, Decimal],
+    faturalanan_toplamlar: dict[int, Decimal],
+) -> EslestirmeSonucu:
     """Faturanın her kalemini bütün kurallardan geçirir.
 
     Her fatura kalemi, bağlı olduğu sipariş kalemiyle eşlenir ve
@@ -356,14 +402,14 @@ class KovaSonucu:
 
 
 def kovalara_ayir(
-    siparis_miktari,
-    gelen_miktar,
-    tolerans,
-    miktar_tavani,
-    birim,
-    net_birim_fiyat,
-    tir_kapida,
-):
+    siparis_miktari: Decimal,
+    gelen_miktar: Decimal,
+    tolerans: ToleransKopyasi,
+    miktar_tavani: Decimal | None,
+    birim: str,
+    net_birim_fiyat: Decimal,
+    tir_kapida: bool,
+) -> KovaSonucu:
     """Gelen miktarı kabul, karantina ve kapıda red kovalarına ayırır.
 
     Fazla teslimat üç basamakta ayrılır: tolerans iznine kadar kabul,
@@ -409,7 +455,11 @@ def kovalara_ayir(
     else:
         tl_izni = tolerans.fazla_teslimat_tl / net_birim_fiyat
     izin, sinir = en_kucuk_siniri_bul(
-        {"YUZDE": yuzde_izni, "TL_TAVANI": tl_izni, "MIKTAR_TAVANI": miktar_tavani}
+        {
+            SinirTuru.YUZDE: yuzde_izni,
+            SinirTuru.TL_TAVANI: tl_izni,
+            SinirTuru.MIKTAR_TAVANI: miktar_tavani,
+        }
     )
     if izin is None:
         izin = Decimal("0")
@@ -426,7 +476,7 @@ def kovalara_ayir(
     else:
         tl_siniri = tolerans.asiri_sinir_tl / net_birim_fiyat
     asiri_sinir, _ = en_kucuk_siniri_bul(
-        {"YUZDE": yuzde_siniri, "TL_TAVANI": tl_siniri}
+        {SinirTuru.YUZDE: yuzde_siniri, SinirTuru.TL_TAVANI: tl_siniri}
     )
     if asiri_sinir is not None:
         if birim == "adet":
@@ -443,12 +493,18 @@ def kovalara_ayir(
     karantinalar = []
     kapida_redler = []
     if karar_bekleyen > 0:
-        karantinalar.append(NedenliMiktar("KARAR_BEKLIYOR", karar_bekleyen))
+        karantinalar.append(
+            NedenliMiktar(KarantinaNedeni.KARAR_BEKLIYOR, karar_bekleyen)
+        )
     if asiri_fazla > 0:
         if tir_kapida:
-            kapida_redler.append(NedenliMiktar("ASIRI_TESLIMAT", asiri_fazla))
+            kapida_redler.append(
+                NedenliMiktar(KapidaRedNedeni.ASIRI_TESLIMAT, asiri_fazla)
+            )
         else:
-            karantinalar.append(NedenliMiktar("IADE_BEKLIYOR", asiri_fazla))
+            karantinalar.append(
+                NedenliMiktar(KarantinaNedeni.IADE_BEKLIYOR, asiri_fazla)
+            )
 
     return KovaSonucu(
         kabul=siparis_miktari + kabul_edilen_fazla,

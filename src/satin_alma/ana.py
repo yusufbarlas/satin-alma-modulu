@@ -11,6 +11,10 @@ kaydedilmez. Menü servisin iç verisine dokunmaz; okumak için genel
 metotları çağırır (E100, E112).
 """
 
+from collections.abc import Callable
+from decimal import Decimal
+from typing import Literal, TypeVar, overload
+
 from satin_alma.ayarlar import (
     IPTAL_GEREKCELERI,
     KARANTINA_KARAR_GEREKCELERI,
@@ -18,14 +22,20 @@ from satin_alma.ayarlar import (
     ODEME_YONTEMLERI,
     VERI_DOSYASI,
 )
+from satin_alma.eslestirme import EslestirmeSonucu
 from satin_alma.hatalar import (
     DepolamaError,
     GecersizGirisError,
     KayitBulunamadiError,
     SatinAlmaError,
 )
+from satin_alma.modeller import FaturaDurumu, NedenliMiktar, Talep, Tedarikci
 from satin_alma.para import tutara_cevir
-from satin_alma.servis import SatinAlmaServisi
+from satin_alma.servis import KalemGirdisi, SatinAlmaServisi
+
+# Yardımcıların döndürdüğü tür, kendisine verilen sözlüğe / fonksiyona göre değişir.
+K = TypeVar("K")
+T = TypeVar("T")
 
 
 class Vazgecildi(Exception):
@@ -37,7 +47,9 @@ class Vazgecildi(Exception):
     """
 
 
-def hata_yaz(hata):
+def hata_yaz(
+    hata: str | SatinAlmaError,
+) -> None:
     """Hata mesajını başına "Hata: " koyarak yazar (E132).
 
     Başarı satırlarından ayırt edilsin diye bütün hata mesajları buradan
@@ -54,7 +66,22 @@ def hata_yaz(hata):
 # ---------------------------------------------------------------------------
 
 
-def tutar_sor(soru, bos_olabilir=False):
+def bos_ise_none(metin: str) -> str | None:
+    """Boş ya da sadece boşluk olan girişi None'a, diğerini olduğu gibi döndürür."""
+    if not metin.strip():
+        return None
+    return metin
+
+
+@overload
+def tutar_sor(soru: str, bos_olabilir: Literal[False] = False) -> Decimal: ...
+
+
+@overload
+def tutar_sor(soru: str, bos_olabilir: Literal[True]) -> Decimal | None: ...
+
+
+def tutar_sor(soru: str, bos_olabilir: bool = False) -> Decimal | None:
     """Kullanıcıdan tutar alır; geçerli sayı yazılana kadar tekrar sorar.
 
     Metni tutara_cevir çevirir (virgül kabul edilir). Çevrilemezse hata
@@ -79,7 +106,7 @@ def tutar_sor(soru, bos_olabilir=False):
             hata_yaz(hata)
 
 
-def tam_sayi_sor(soru):
+def tam_sayi_sor(soru: str) -> int:
     """Kullanıcıdan tam sayı alır; sayı yazılana kadar tekrar sorar.
 
     Args:
@@ -96,7 +123,7 @@ def tam_sayi_sor(soru):
             hata_yaz(f"'{metin}' geçersiz; bir sayı yazın.")
 
 
-def secenek_sor(secenekler, soru):
+def secenek_sor(secenekler: dict[K, str], soru: str) -> K:
     """Sözlüğün değerlerini numaralı listeler, seçilenin anahtarını döndürür.
 
     Ekranda numara 1'den başlar, listede indeks 0'dan; bu yüzden seçilen
@@ -123,7 +150,7 @@ def secenek_sor(secenekler, soru):
         hata_yaz(f"Geçersiz numara; 1 ile {len(kodlar)} arasında olmalı.")
 
 
-def gerekce_sor(gerekceler):
+def gerekce_sor(gerekceler: dict[str, str]) -> tuple[str, str | None]:
     """Gerekçeyi numarayla seçtirir, sonra isteğe bağlı not sorar.
 
     "DIGER seçildiyse not zorunlu" kuralını servis kontrol eder (E62);
@@ -136,13 +163,11 @@ def gerekce_sor(gerekceler):
         (gerekçe kodu, not) ikilisi; not boşsa None.
     """
     kod = secenek_sor(gerekceler, "Gerekçe numarası: ")
-    notu = input("Not (boş bırakılabilir): ")
-    if not notu.strip():
-        notu = None
+    notu = bos_ise_none(input("Not (boş bırakılabilir): "))
     return kod, notu
 
 
-def belge_numarasi_sor(bul, soru):
+def belge_numarasi_sor(bul: Callable[[str], T], soru: str) -> T:
     """Belge numarasını kayıt bulunana kadar sorar (7a, 8a, 9a, 11a, 15a, 16a).
 
     Numara büyük harfe çevrilir ("ftr-0001" de bulunur). Boş Enter
@@ -168,7 +193,7 @@ def belge_numarasi_sor(bul, soru):
             hata_yaz(f"{hata} (vazgeçmek için boş Enter)")
 
 
-def bos_olabilir_belge_sor(bul, soru):
+def bos_olabilir_belge_sor(bul: Callable[[str], T], soru: str) -> T | None:
     """Belge numarasını sorar; boş Enter ile "yok" denebilir (v1b).
 
     Talepten sipariş / teklif açarken talep bağı isteğe bağlıdır. Numara
@@ -192,7 +217,7 @@ def bos_olabilir_belge_sor(bul, soru):
             hata_yaz(hata)
 
 
-def nedenli_metin(nedenli_miktarlar):
+def nedenli_metin(nedenli_miktarlar: list[NedenliMiktar]) -> str:
     """NedenliMiktar listesini "2 IADE_BEKLIYOR, 2 KARAR_BEKLIYOR" yapar.
 
     Args:
@@ -209,7 +234,7 @@ def nedenli_metin(nedenli_miktarlar):
     return ", ".join(parcalar)
 
 
-def bulgulari_yazdir(sonuc):
+def bulgulari_yazdir(sonuc: EslestirmeSonucu) -> None:
     """Eşleştirme sonucunun bulgularını kalem kalem yazar (E63).
 
     Args:
@@ -235,7 +260,7 @@ def bulgulari_yazdir(sonuc):
 # ---------------------------------------------------------------------------
 
 
-def menu_tedarikci_ekle(servis):
+def menu_tedarikci_ekle(servis: SatinAlmaServisi) -> Tedarikci:
     """Yeni tedarikçiyi kullanıcıdan alıp kaydettirir ve döndürür.
 
     Firma adı isteğe bağlıdır; boş bırakılırsa None gönderilir. Tedarikçi
@@ -249,9 +274,7 @@ def menu_tedarikci_ekle(servis):
     """
     while True:
         tedarikci_adi = input("Tedarikçi adı: ")
-        firma_adi = input("Firma adı (boş bırakılabilir): ")
-        if not firma_adi.strip():
-            firma_adi = None
+        firma_adi = bos_ise_none(input("Firma adı (boş bırakılabilir): "))
         try:
             tedarikci = servis.tedarikci_ekle(
                 tedarikci_adi=tedarikci_adi, firma_adi=firma_adi
@@ -262,7 +285,7 @@ def menu_tedarikci_ekle(servis):
             hata_yaz(hata)
 
 
-def tedarikci_sec(servis):
+def tedarikci_sec(servis: SatinAlmaServisi) -> str:
     """Tedarikçileri listeler, kodu sorar; "Y" ile yeni tedarikçi ekletir (E65).
 
     Kod büyük harfe çevrilir. Kodun kayıtlı olup olmadığını servis kontrol
@@ -291,7 +314,9 @@ def tedarikci_sec(servis):
     return secim
 
 
-def siparis_kalemlerini_sor(tavan_sor=True):
+def siparis_kalemlerini_sor(
+    tavan_sor: bool = True,
+) -> list[KalemGirdisi]:
     """Talepsiz kalemleri malzeme adı boş bırakılana kadar sorar.
 
     İskonto ve miktar tavanı isteğe bağlıdır; boş bırakılan alan sözlüğe
@@ -304,7 +329,7 @@ def siparis_kalemlerini_sor(tavan_sor=True):
     Returns:
         Kalem sözlüklerinin listesi (siparis_ac / teklif_kaydet biçimi).
     """
-    kalemler = []
+    kalemler: list[KalemGirdisi] = []
     while True:
         malzeme_adi = input("Malzeme adı (bitirmek için boş Enter): ")
         if not malzeme_adi.strip():
@@ -329,7 +354,7 @@ def siparis_kalemlerini_sor(tavan_sor=True):
         kalemler.append(kalem)
 
 
-def talepten_kalemleri_sor(talep):
+def talepten_kalemleri_sor(talep: Talep) -> list[KalemGirdisi]:
     """Talebin satırlarını gösterip her biri için miktar ve fiyat sorar (v1b).
 
     Malzeme adı, birim ve kategori sorulmaz: servis talepten kopyalar (B6).
@@ -342,7 +367,7 @@ def talepten_kalemleri_sor(talep):
         Bağlı kalem sözlüklerinin listesi (talep_no, talep_kalem_no,
         miktar, birim_fiyat; isteğe bağlı iskonto).
     """
-    kalemler = []
+    kalemler: list[KalemGirdisi] = []
     for talep_kalemi in talep.talep_kalemleri:
         tahmin = ""
         if talep_kalemi.tahmini_birim_fiyat is not None:
@@ -369,7 +394,9 @@ def talepten_kalemleri_sor(talep):
     return kalemler
 
 
-def kalemleri_sor(servis, tavan_sor=True):
+def kalemleri_sor(
+    servis: SatinAlmaServisi, tavan_sor: bool = True
+) -> list[KalemGirdisi]:
     """Önce isteğe bağlı talep bağını, sonra talepsiz ek kalemleri sorar (v1b).
 
     Talep numarası boş bırakılırsa bütün kalemler talepsizdir (v1a gibi).
@@ -386,7 +413,7 @@ def kalemleri_sor(servis, tavan_sor=True):
     talep = bos_olabilir_belge_sor(
         servis.talep_bul, "Talep numarası (talepsiz için boş Enter): "
     )
-    kalemler = []
+    kalemler: list[KalemGirdisi] = []
     if talep is not None:
         kalemler = talepten_kalemleri_sor(talep)
         print("Talepte olmayan ek kalem varsa girin.")
@@ -394,7 +421,7 @@ def kalemleri_sor(servis, tavan_sor=True):
     return kalemler
 
 
-def menu_siparis_ac(servis):
+def menu_siparis_ac(servis: SatinAlmaServisi) -> None:
     """Tedarikçi ve kalemleri alıp yeni sipariş açtırır.
 
     Kalemler bir talebe bağlanabilir (v1b, E120): talep numarası verilirse
@@ -426,7 +453,7 @@ def menu_siparis_ac(servis):
             kalemler = kalemleri_sor(servis)
 
 
-def menu_tekliften_siparis_ac(servis):
+def menu_tekliften_siparis_ac(servis: SatinAlmaServisi) -> None:
     """Teklif numarasını alıp tekliften sipariş açtırır (v1b, E122).
 
     Kalemler, tedarikçi ve fiyatlar tekliften gelir; hiçbir şey sorulmaz.
@@ -444,7 +471,7 @@ def menu_tekliften_siparis_ac(servis):
     )
 
 
-def menu_siparis_onayla(servis):
+def menu_siparis_onayla(servis: SatinAlmaServisi) -> None:
     """Sipariş numarasını alıp siparişi onaylatır.
 
     Numara bulunamazsa tekrar sorulur (3a). Sipariş iptal edilmiş ya da
@@ -458,7 +485,7 @@ def menu_siparis_onayla(servis):
     print(f"Sipariş onaylandı: {siparis.siparis_no}")
 
 
-def menu_mal_kabul(servis):
+def menu_mal_kabul(servis: SatinAlmaServisi) -> None:
     """Siparişin satırlarını gösterip gelen miktarları alır, mal kabul kaydettirir.
 
     Satırlar siparişten sırayla gelir (kalem no sistemden, E3). Miktar
@@ -475,7 +502,7 @@ def menu_mal_kabul(servis):
     tir_kapida = tir_cevabi != "H"
 
     while True:
-        kalemler = []
+        kalemler: list[KalemGirdisi] = []
         for siparis_kalemi in siparis.siparis_kalemleri:
             print(
                 f"Kalem {siparis_kalemi.kalem_no} · {siparis_kalemi.malzeme_adi} "
@@ -500,14 +527,14 @@ def menu_mal_kabul(servis):
             hata_yaz(hata)
 
     print(f"Mal kabul kaydedildi: {sonuc.mal_kabul.mal_kabul_no}")
-    for kalem in sonuc.mal_kabul.mal_kabul_kalemleri:
+    for mal_kabul_kalemi in sonuc.mal_kabul.mal_kabul_kalemleri:
         satir = (
-            f"Kalem {kalem.siparis_kalem_no}: kabul "
-            f"{kalem.kabul_edilen_miktar} · karantina "
-            f"{nedenli_metin(kalem.karantinalar)} · kapıda red "
-            f"{nedenli_metin(kalem.kapida_redler)}"
+            f"Kalem {mal_kabul_kalemi.siparis_kalem_no}: kabul "
+            f"{mal_kabul_kalemi.kabul_edilen_miktar} · karantina "
+            f"{nedenli_metin(mal_kabul_kalemi.karantinalar)} · kapıda red "
+            f"{nedenli_metin(mal_kabul_kalemi.kapida_redler)}"
         )
-        kova = sonuc.kova_sonuclari[kalem.siparis_kalem_no]
+        kova = sonuc.kova_sonuclari[mal_kabul_kalemi.siparis_kalem_no]
         if kova.belirleyici_sinir is not None:
             satir += f" · sınır: {kova.belirleyici_sinir}"
         print(satir)
@@ -516,7 +543,7 @@ def menu_mal_kabul(servis):
         print(f"Bekleyen fatura eşleşti: {fatura_no} · {fatura.durum}")
 
 
-def menu_fatura(servis):
+def menu_fatura(servis: SatinAlmaServisi) -> None:
     """Sipariş satırlarını gösterir, fatura miktar ve fiyatlarını alıp kaydettirir.
 
     Satırlar siparişten sırayla gelir (E3); miktarı 0 girilen satırın fiyatı
@@ -533,7 +560,7 @@ def menu_fatura(servis):
 
     while True:
         tedarikci_fatura_no = input("Tedarikçinin fatura numarası: ")
-        kalemler = []
+        kalemler: list[KalemGirdisi] = []
         for siparis_kalemi in siparis.siparis_kalemleri:
             print(
                 f"Kalem {siparis_kalemi.kalem_no} · "
@@ -568,7 +595,7 @@ def menu_fatura(servis):
     )
     if fatura.bloke_neden_kodlari:
         print(f"Bloke nedeni: {', '.join(fatura.bloke_neden_kodlari)}")
-    if fatura.durum == "ESLESME_BEKLIYOR":
+    if fatura.durum == FaturaDurumu.ESLESME_BEKLIYOR:
         print("Mal kabul bekleniyor; mal gelince eşleştirilecek.")
 
 
@@ -577,7 +604,7 @@ def menu_fatura(servis):
 # ---------------------------------------------------------------------------
 
 
-def talep_kalemlerini_sor():
+def talep_kalemlerini_sor() -> list[KalemGirdisi]:
     """Talep kalemlerini malzeme adı boş bırakılana kadar sorar (v1b).
 
     Fiyat zorunlu değildir: tahmini birim fiyat boş bırakılabilir (E121).
@@ -585,7 +612,7 @@ def talep_kalemlerini_sor():
     Returns:
         Kalem sözlüklerinin listesi (talep_ac'ın beklediği biçim).
     """
-    kalemler = []
+    kalemler: list[KalemGirdisi] = []
     while True:
         malzeme_adi = input("Malzeme adı (bitirmek için boş Enter): ")
         if not malzeme_adi.strip():
@@ -602,7 +629,7 @@ def talep_kalemlerini_sor():
         kalemler.append(kalem)
 
 
-def menu_talep_ac(servis):
+def menu_talep_ac(servis: SatinAlmaServisi) -> None:
     """Talep edeni ve kalemleri alıp satın alma talebi açtırır (E121).
 
     Giriş hatasında (17a, 2b-2g) talep eden ve kalemler yeniden sorulur.
@@ -624,7 +651,7 @@ def menu_talep_ac(servis):
     )
 
 
-def menu_talep_onayla(servis):
+def menu_talep_onayla(servis: SatinAlmaServisi) -> None:
     """Talep numarasını alıp talebi onaylatır (gerekçe sorulmaz, T2).
 
     Talep TASLAK değilse ya da iptal edilmişse (18b) ana menü yakalar.
@@ -637,7 +664,7 @@ def menu_talep_onayla(servis):
     print(f"Talep onaylandı: {talep.talep_no}")
 
 
-def menu_talep_reddet(servis):
+def menu_talep_reddet(servis: SatinAlmaServisi) -> None:
     """Talebi gerekçeyle reddettirir.
 
     Gerekçe hatasında (7c) gerekçe yeniden sorulur. Talep TASLAK değilse
@@ -657,7 +684,7 @@ def menu_talep_reddet(servis):
     print(f"Talep reddedildi: {talep.talep_no}")
 
 
-def menu_teklif_kaydet(servis):
+def menu_teklif_kaydet(servis: SatinAlmaServisi) -> None:
     """Tedarikçinin teklifini alıp kaydettirir (E122).
 
     Kalemler bir talebe bağlanabilir; talep numarası verilirse onun
@@ -670,9 +697,9 @@ def menu_teklif_kaydet(servis):
         servis: Açık SatinAlmaServisi nesnesi.
     """
     tedarikci_kodu = tedarikci_sec(servis)
-    tedarikci_teklif_no = input("Tedarikçinin teklif numarası (boş bırakılabilir): ")
-    if not tedarikci_teklif_no.strip():
-        tedarikci_teklif_no = None
+    tedarikci_teklif_no = bos_ise_none(
+        input("Tedarikçinin teklif numarası (boş bırakılabilir): ")
+    )
     kalemler = kalemleri_sor(servis, tavan_sor=False)
     while True:
         try:
@@ -694,7 +721,7 @@ def menu_teklif_kaydet(servis):
     )
 
 
-def menu_teklif_reddet(servis):
+def menu_teklif_reddet(servis: SatinAlmaServisi) -> None:
     """Teklifi gerekçeyle reddettirir.
 
     Gerekçe hatasında (7c) gerekçe yeniden sorulur. Teklif açık değilse ya
@@ -719,7 +746,9 @@ def menu_teklif_reddet(servis):
 # ---------------------------------------------------------------------------
 
 
-def odeme_bekleyenleri_yazdir(servis, tedarikci_kodu=None):
+def odeme_bekleyenleri_yazdir(
+    servis: SatinAlmaServisi, tedarikci_kodu: str | None = None
+) -> int:
     """Ödeme bekleyen faturaları kalan borçlarıyla yazar (O6).
 
     Args:
@@ -743,7 +772,7 @@ def odeme_bekleyenleri_yazdir(servis, tedarikci_kodu=None):
     return sayi
 
 
-def odeme_kalemlerini_sor(servis):
+def odeme_kalemlerini_sor(servis: SatinAlmaServisi) -> list[KalemGirdisi]:
     """Ödenecek faturaları fatura numarası boş bırakılana kadar sorar.
 
     Numara büyük harfe çevrilir ve yazıldığı an kontrol edilir: kayıtlı
@@ -757,7 +786,7 @@ def odeme_kalemlerini_sor(servis):
     Returns:
         Kalem sözlüklerinin listesi (fatura_no, tutar).
     """
-    kalemler = []
+    kalemler: list[KalemGirdisi] = []
     while True:
         fatura_no = input("Fatura numarası (bitirmek için boş Enter): ").strip().upper()
         if not fatura_no:
@@ -775,7 +804,7 @@ def odeme_kalemlerini_sor(servis):
         )
 
 
-def menu_odeme_kaydet(servis):
+def menu_odeme_kaydet(servis: SatinAlmaServisi) -> None:
     """Tedarikçiye yapılan ödemeyi kaydettirir (E123).
 
     Önce o tedarikçinin ödeme bekleyen faturaları kalan borçlarıyla
@@ -795,11 +824,9 @@ def menu_odeme_kaydet(servis):
         kalemler = odeme_kalemlerini_sor(servis)
         yontemler = {}
         for yontem in ODEME_YONTEMLERI:
-            yontemler[yontem] = yontem
+            yontemler[yontem] = yontem.etiket
         odeme_yontemi = secenek_sor(yontemler, "Ödeme yöntemi numarası: ")
-        odeme_notu = input("Not (boş bırakılabilir): ")
-        if not odeme_notu.strip():
-            odeme_notu = None
+        odeme_notu = bos_ise_none(input("Not (boş bırakılabilir): "))
         try:
             odeme = servis.odeme_kaydet(
                 tedarikci_kodu, kalemler, odeme_yontemi, odeme_notu=odeme_notu
@@ -821,7 +848,7 @@ def menu_odeme_kaydet(servis):
         )
 
 
-def menu_odeme_bekleyen_faturalar(servis):
+def menu_odeme_bekleyen_faturalar(servis: SatinAlmaServisi) -> None:
     """Kalan borcu olan ödenebilir faturaları listeler (ilke 10, O6).
 
     Args:
@@ -836,7 +863,7 @@ def menu_odeme_bekleyen_faturalar(servis):
 # ---------------------------------------------------------------------------
 
 
-def menu_fatura_ayrintisi(servis):
+def menu_fatura_ayrintisi(servis: SatinAlmaServisi) -> None:
     """Faturanın bloke ayrıntısını kalem kalem gösterir (E63).
 
     Fatura eşleşmemiş, reddedilmiş ya da iptal edilmişse (16b) ana menü
@@ -851,7 +878,7 @@ def menu_fatura_ayrintisi(servis):
     bulgulari_yazdir(sonuc)
 
 
-def menu_serbest_birak(servis):
+def menu_serbest_birak(servis: SatinAlmaServisi) -> None:
     """BLOKE faturanın nedenini gösterip gerekçeyle serbest bıraktırır.
 
     Gerekçe hatasında (7c) gerekçe yeniden sorulur. Fatura BLOKE değilse
@@ -874,7 +901,7 @@ def menu_serbest_birak(servis):
     print(f"Fatura serbest bırakıldı: {fatura.fatura_no}")
 
 
-def menu_reddet(servis):
+def menu_reddet(servis: SatinAlmaServisi) -> None:
     """Faturayı gerekçeyle reddettirir; BLOKE ise önce nedenini gösterir.
 
     ESLESME_BEKLIYOR fatura da reddedilebilir (mal gelmediyse); onun
@@ -885,7 +912,7 @@ def menu_reddet(servis):
         servis: Açık SatinAlmaServisi nesnesi.
     """
     fatura = belge_numarasi_sor(servis.fatura_bul, "Fatura numarası: ")
-    if fatura.durum == "BLOKE":
+    if fatura.durum == FaturaDurumu.BLOKE:
         bulgulari_yazdir(servis.fatura_ayrintisini_hesapla(fatura.fatura_no))
 
     while True:
@@ -899,7 +926,7 @@ def menu_reddet(servis):
     print(f"Fatura reddedildi: {fatura.fatura_no}")
 
 
-def menu_karantina_karari(servis):
+def menu_karantina_karari(servis: SatinAlmaServisi) -> None:
     """Karantinadaki mal için karar (v1a: İADE) kaydettirir.
 
     Önce karantinadakiler listelenir. Miktar ya da gerekçe hatasında (15c)
@@ -942,7 +969,7 @@ def menu_karantina_karari(servis):
 # ---------------------------------------------------------------------------
 
 
-def menu_odeme_iptal(servis):
+def menu_odeme_iptal(servis: SatinAlmaServisi) -> None:
     """Ödemeyi gerekçeyle iptal ettirir (ters kayıt, v1b).
 
     Gerekçe hatasında (12a) gerekçe yeniden sorulur. Ödeme zaten iptal
@@ -962,7 +989,7 @@ def menu_odeme_iptal(servis):
     print(f"Ödeme iptal edildi: {odeme.odeme_no}")
 
 
-def menu_fatura_iptal(servis):
+def menu_fatura_iptal(servis: SatinAlmaServisi) -> None:
     """Faturayı gerekçeyle iptal ettirir.
 
     Gerekçe hatasında (12a) gerekçe yeniden sorulur. Fatura zaten iptal
@@ -982,7 +1009,7 @@ def menu_fatura_iptal(servis):
     print(f"Fatura iptal edildi: {fatura.fatura_no}")
 
 
-def menu_mal_kabul_iptal(servis):
+def menu_mal_kabul_iptal(servis: SatinAlmaServisi) -> None:
     """Mal kabulü gerekçeyle iptal ettirir.
 
     Gerekçe hatasında (12a) gerekçe yeniden sorulur. Zaten iptalse, dayanan
@@ -1002,7 +1029,7 @@ def menu_mal_kabul_iptal(servis):
     print(f"Mal kabul iptal edildi: {mal_kabul.mal_kabul_no}")
 
 
-def menu_siparis_iptal(servis):
+def menu_siparis_iptal(servis: SatinAlmaServisi) -> None:
     """Siparişi gerekçeyle iptal ettirir.
 
     Gerekçe hatasında (12a) gerekçe yeniden sorulur. Zaten iptalse ya da
@@ -1022,7 +1049,7 @@ def menu_siparis_iptal(servis):
     print(f"Sipariş iptal edildi: {siparis.siparis_no}")
 
 
-def menu_teklif_iptal(servis):
+def menu_teklif_iptal(servis: SatinAlmaServisi) -> None:
     """Teklifi gerekçeyle iptal ettirir (v1b).
 
     Gerekçe hatasında (12a) gerekçe yeniden sorulur. Zaten iptalse ya da
@@ -1042,7 +1069,7 @@ def menu_teklif_iptal(servis):
     print(f"Teklif iptal edildi: {teklif.teklif_no}")
 
 
-def menu_talep_iptal(servis):
+def menu_talep_iptal(servis: SatinAlmaServisi) -> None:
     """Talebi gerekçeyle iptal ettirir (v1b).
 
     Gerekçe hatasında (12a) gerekçe yeniden sorulur. Zaten iptalse ya da
@@ -1067,7 +1094,7 @@ def menu_talep_iptal(servis):
 # ---------------------------------------------------------------------------
 
 
-def menu_bekleyen_faturalar(servis):
+def menu_bekleyen_faturalar(servis: SatinAlmaServisi) -> None:
     """Malı gelmemiş, eşleşme bekleyen faturaları listeler.
 
     Args:
@@ -1084,7 +1111,7 @@ def menu_bekleyen_faturalar(servis):
         )
 
 
-def menu_bloke_faturalar(servis):
+def menu_bloke_faturalar(servis: SatinAlmaServisi) -> None:
     """Serbest bırak / reddet kararı bekleyen faturaları listeler.
 
     Args:
@@ -1102,7 +1129,7 @@ def menu_bloke_faturalar(servis):
         )
 
 
-def menu_karantinadakiler(servis):
+def menu_karantinadakiler(servis: SatinAlmaServisi) -> None:
     """Karar bekleyen karantinadaki malı nedene göre listeler (E118).
 
     Args:
@@ -1160,7 +1187,7 @@ MENU_SECENEKLERI = [
 ]
 
 
-def menuyu_baslat():
+def menuyu_baslat() -> None:
     """Programı açar ve ana menüyü "0" seçilene kadar döndürür.
 
     Açılışta veri dosyası okunamazsa (DepolamaError, 10a, 10c) mesaj verip

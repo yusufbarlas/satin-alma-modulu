@@ -2,11 +2,22 @@ import json
 import os
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
 
-from satin_alma.ayarlar import VERI_SURUMU
+from satin_alma.ayarlar import (
+    VERI_SURUMU,
+    BulguNedeni,
+    IskontoTuru,
+    KapidaRedNedeni,
+    KarantinaNedeni,
+    Kategori,
+    OdemeYontemi,
+)
 from satin_alma.hatalar import DepolamaError
 from satin_alma.modeller import (
     Fatura,
+    FaturaDurumu,
     FaturaKalemi,
     IptalBilgisi,
     KarantinaKarari,
@@ -17,17 +28,20 @@ from satin_alma.modeller import (
     Odeme,
     OdemeKalemi,
     Siparis,
+    SiparisDurumu,
     SiparisKalemi,
     Talep,
+    TalepDurumu,
     TalepKalemi,
     Tedarikci,
     Teklif,
+    TeklifDurumu,
     TeklifKalemi,
     ToleransKopyasi,
 )
 
 
-def sozluge_cevir(veri):
+def sozluge_cevir(veri: dict[str, Any]) -> dict[str, Any]:
     """Servisin verisini JSON'a yazılmaya hazır sözlüğe çevirir.
 
     veri_surumu ve sayaclar olduğu gibi kopyalanır; belge
@@ -43,19 +57,19 @@ def sozluge_cevir(veri):
     Returns:
         Aynı anahtarlarla, nesneleri sözlüğe çevrilmiş yeni sözlük.
     """
-    yeni = {}
+    yeni: dict[str, Any] = {}
     yeni["veri_surumu"] = veri["veri_surumu"]
     yeni["sayaclar"] = veri["sayaclar"]
     for anahtar, belgeler in veri.items():
         if anahtar not in yeni:
-            belge_sozlukleri = []
+            belge_sozlukleri: list[dict[str, Any]] = []
             for belge in belgeler:
                 belge_sozlukleri.append(asdict(belge))
             yeni[anahtar] = belge_sozlukleri
     return yeni
 
 
-def kaydet(veri, dosya_yolu):
+def kaydet(veri: dict[str, Any], dosya_yolu: str | Path) -> None:
     """Servisin verisini JSON dosyasına güvenli yazar (B3, E126).
 
     Önce nesneler sözlüğe çevrilir; Decimal'ler yazılırken metne döner
@@ -89,7 +103,7 @@ def kaydet(veri, dosya_yolu):
         ) from hata
 
 
-def nesneye_cevir(ham_veri):
+def nesneye_cevir(ham_veri: dict[str, Any]) -> dict[str, Any]:
     """JSON'dan okunan sözlüğü servisin verisine (nesnelere) çevirir.
 
     Giriş kapısı (E70): önce veri sürümü kontrol edilir (E108), sonra
@@ -116,7 +130,7 @@ def nesneye_cevir(ham_veri):
             f"programın sürümü {VERI_SURUMU}; dosya okunamıyor",
             kod="10d",
         )
-    yeni = {}
+    yeni: dict[str, Any] = {}
     yeni["veri_surumu"] = ham_veri["veri_surumu"]
     yeni["sayaclar"] = ham_veri["sayaclar"]
 
@@ -132,10 +146,10 @@ def nesneye_cevir(ham_veri):
 
     siparisler = []
     for siparis_sozlugu in ham_veri["siparisler"]:
-        kalemler = []
+        siparis_kalemleri = []
         for siparis_kalem_sozlugu in siparis_sozlugu["siparis_kalemleri"]:
             tolerans_sozlugu = siparis_kalem_sozlugu["tolerans"]
-            cevrilmis = {}
+            cevrilmis: dict[str, Any] = {}
             for alan, deger in tolerans_sozlugu.items():
                 if deger is not None:
                     cevrilmis[alan] = Decimal(deger)
@@ -150,9 +164,9 @@ def nesneye_cevir(ham_veri):
                 miktar=Decimal(siparis_kalem_sozlugu["miktar"]),
                 birim=siparis_kalem_sozlugu["birim"],
                 birim_fiyat=Decimal(siparis_kalem_sozlugu["birim_fiyat"]),
-                kategori=siparis_kalem_sozlugu["kategori"],
+                kategori=Kategori(siparis_kalem_sozlugu["kategori"]),
                 tolerans=tolerans,
-                iskonto_turu=siparis_kalem_sozlugu["iskonto_turu"],
+                iskonto_turu=IskontoTuru(siparis_kalem_sozlugu["iskonto_turu"]),
                 iskonto_degeri=Decimal(siparis_kalem_sozlugu["iskonto_degeri"]),
                 miktar_tavani=(
                     Decimal(miktar_tavani) if miktar_tavani is not None else None
@@ -162,7 +176,7 @@ def nesneye_cevir(ham_veri):
                 teklif_no=siparis_kalem_sozlugu["teklif_no"],
                 teklif_kalem_no=siparis_kalem_sozlugu["teklif_kalem_no"],
             )
-            kalemler.append(siparis_kalemi)
+            siparis_kalemleri.append(siparis_kalemi)
 
         iptal_sozlugu = siparis_sozlugu["iptal_bilgisi"]
         iptal_bilgisi = IptalBilgisi(
@@ -174,9 +188,9 @@ def nesneye_cevir(ham_veri):
         siparis = Siparis(
             siparis_no=siparis_sozlugu["siparis_no"],
             tedarikci_kodu=siparis_sozlugu["tedarikci_kodu"],
-            siparis_kalemleri=kalemler,
+            siparis_kalemleri=siparis_kalemleri,
             kayit_tarihi=siparis_sozlugu["kayit_tarihi"],
-            durum=siparis_sozlugu["durum"],
+            durum=SiparisDurumu(siparis_sozlugu["durum"]),
             iptal_bilgisi=iptal_bilgisi,
         )
         siparisler.append(siparis)
@@ -184,13 +198,13 @@ def nesneye_cevir(ham_veri):
 
     mal_kabuller = []
     for mal_kabul_sozlugu in ham_veri["mal_kabuller"]:
-        kalemler = []
+        mal_kabul_kalemleri = []
         for mal_kabul_kalem_sozlugu in mal_kabul_sozlugu["mal_kabul_kalemleri"]:
             karantinalar = []
             for neden_sozlugu in mal_kabul_kalem_sozlugu["karantinalar"]:
                 karantinalar.append(
                     NedenliMiktar(
-                        neden=neden_sozlugu["neden"],
+                        neden=KarantinaNedeni(neden_sozlugu["neden"]),
                         miktar=Decimal(neden_sozlugu["miktar"]),
                     )
                 )
@@ -198,7 +212,7 @@ def nesneye_cevir(ham_veri):
             for neden_sozlugu in mal_kabul_kalem_sozlugu["kapida_redler"]:
                 kapida_redler.append(
                     NedenliMiktar(
-                        neden=neden_sozlugu["neden"],
+                        neden=KapidaRedNedeni(neden_sozlugu["neden"]),
                         miktar=Decimal(neden_sozlugu["miktar"]),
                     )
                 )
@@ -211,7 +225,7 @@ def nesneye_cevir(ham_veri):
                 karantinalar=karantinalar,
                 kapida_redler=kapida_redler,
             )
-            kalemler.append(mal_kabul_kalemi)
+            mal_kabul_kalemleri.append(mal_kabul_kalemi)
 
         iptal_sozlugu = mal_kabul_sozlugu["iptal_bilgisi"]
         iptal_bilgisi = IptalBilgisi(
@@ -223,7 +237,7 @@ def nesneye_cevir(ham_veri):
         mal_kabul = MalKabul(
             mal_kabul_no=mal_kabul_sozlugu["mal_kabul_no"],
             siparis_no=mal_kabul_sozlugu["siparis_no"],
-            mal_kabul_kalemleri=kalemler,
+            mal_kabul_kalemleri=mal_kabul_kalemleri,
             kayit_tarihi=mal_kabul_sozlugu["kayit_tarihi"],
             mal_kabul_notu=mal_kabul_sozlugu["mal_kabul_notu"],
             iptal_bilgisi=iptal_bilgisi,
@@ -233,7 +247,7 @@ def nesneye_cevir(ham_veri):
 
     faturalar = []
     for fatura_sozlugu in ham_veri["faturalar"]:
-        kalemler = []
+        fatura_kalemleri = []
         for fatura_kalem_sozlugu in fatura_sozlugu["fatura_kalemleri"]:
             dagitimlar = []
             for dagitim_sozlugu in fatura_kalem_sozlugu["mal_kabul_dagitimi"]:
@@ -249,10 +263,10 @@ def nesneye_cevir(ham_veri):
                 miktar=Decimal(fatura_kalem_sozlugu["miktar"]),
                 birim_fiyat=Decimal(fatura_kalem_sozlugu["birim_fiyat"]),
                 mal_kabul_dagitimi=dagitimlar,
-                iskonto_turu=fatura_kalem_sozlugu["iskonto_turu"],
+                iskonto_turu=IskontoTuru(fatura_kalem_sozlugu["iskonto_turu"]),
                 iskonto_degeri=Decimal(fatura_kalem_sozlugu["iskonto_degeri"]),
             )
-            kalemler.append(fatura_kalemi)
+            fatura_kalemleri.append(fatura_kalemi)
 
         iptal_sozlugu = fatura_sozlugu["iptal_bilgisi"]
         iptal_bilgisi = IptalBilgisi(
@@ -265,10 +279,12 @@ def nesneye_cevir(ham_veri):
             fatura_no=fatura_sozlugu["fatura_no"],
             tedarikci_fatura_no=fatura_sozlugu["tedarikci_fatura_no"],
             siparis_no=fatura_sozlugu["siparis_no"],
-            fatura_kalemleri=kalemler,
+            fatura_kalemleri=fatura_kalemleri,
             kayit_tarihi=fatura_sozlugu["kayit_tarihi"],
-            durum=fatura_sozlugu["durum"],
-            bloke_neden_kodlari=fatura_sozlugu["bloke_neden_kodlari"],
+            durum=FaturaDurumu(fatura_sozlugu["durum"]),
+            bloke_neden_kodlari=[
+                BulguNedeni(kod) for kod in fatura_sozlugu["bloke_neden_kodlari"]
+            ],
             karar_gerekcesi=fatura_sozlugu["karar_gerekcesi"],
             karar_notu=fatura_sozlugu["karar_notu"],
             iptal_bilgisi=iptal_bilgisi,
@@ -293,7 +309,7 @@ def nesneye_cevir(ham_veri):
 
     talepler = []
     for talep_sozlugu in ham_veri["talepler"]:
-        kalemler = []
+        talep_kalemleri = []
         for talep_kalem_sozlugu in talep_sozlugu["talep_kalemleri"]:
             tahmini_fiyat = talep_kalem_sozlugu["tahmini_birim_fiyat"]
             talep_kalemi = TalepKalemi(
@@ -301,12 +317,12 @@ def nesneye_cevir(ham_veri):
                 malzeme_adi=talep_kalem_sozlugu["malzeme_adi"],
                 miktar=Decimal(talep_kalem_sozlugu["miktar"]),
                 birim=talep_kalem_sozlugu["birim"],
-                kategori=talep_kalem_sozlugu["kategori"],
+                kategori=Kategori(talep_kalem_sozlugu["kategori"]),
                 tahmini_birim_fiyat=(
                     Decimal(tahmini_fiyat) if tahmini_fiyat is not None else None
                 ),
             )
-            kalemler.append(talep_kalemi)
+            talep_kalemleri.append(talep_kalemi)
 
         iptal_sozlugu = talep_sozlugu["iptal_bilgisi"]
         iptal_bilgisi = IptalBilgisi(
@@ -318,9 +334,9 @@ def nesneye_cevir(ham_veri):
         talep = Talep(
             talep_no=talep_sozlugu["talep_no"],
             talep_eden=talep_sozlugu["talep_eden"],
-            talep_kalemleri=kalemler,
+            talep_kalemleri=talep_kalemleri,
             kayit_tarihi=talep_sozlugu["kayit_tarihi"],
-            durum=talep_sozlugu["durum"],
+            durum=TalepDurumu(talep_sozlugu["durum"]),
             iptal_bilgisi=iptal_bilgisi,
             karar_gerekcesi=talep_sozlugu["karar_gerekcesi"],
             karar_notu=talep_sozlugu["karar_notu"],
@@ -331,21 +347,21 @@ def nesneye_cevir(ham_veri):
 
     teklifler = []
     for teklif_sozlugu in ham_veri["teklifler"]:
-        kalemler = []
+        teklif_kalemleri = []
         for teklif_kalem_sozlugu in teklif_sozlugu["teklif_kalemleri"]:
             teklif_kalemi = TeklifKalemi(
                 kalem_no=teklif_kalem_sozlugu["kalem_no"],
                 malzeme_adi=teklif_kalem_sozlugu["malzeme_adi"],
                 miktar=Decimal(teklif_kalem_sozlugu["miktar"]),
                 birim=teklif_kalem_sozlugu["birim"],
-                kategori=teklif_kalem_sozlugu["kategori"],
+                kategori=Kategori(teklif_kalem_sozlugu["kategori"]),
                 birim_fiyat=Decimal(teklif_kalem_sozlugu["birim_fiyat"]),
-                iskonto_turu=teklif_kalem_sozlugu["iskonto_turu"],
+                iskonto_turu=IskontoTuru(teklif_kalem_sozlugu["iskonto_turu"]),
                 iskonto_degeri=Decimal(teklif_kalem_sozlugu["iskonto_degeri"]),
                 talep_no=teklif_kalem_sozlugu["talep_no"],
                 talep_kalem_no=teklif_kalem_sozlugu["talep_kalem_no"],
             )
-            kalemler.append(teklif_kalemi)
+            teklif_kalemleri.append(teklif_kalemi)
 
         iptal_sozlugu = teklif_sozlugu["iptal_bilgisi"]
         iptal_bilgisi = IptalBilgisi(
@@ -357,9 +373,9 @@ def nesneye_cevir(ham_veri):
         teklif = Teklif(
             teklif_no=teklif_sozlugu["teklif_no"],
             tedarikci_kodu=teklif_sozlugu["tedarikci_kodu"],
-            teklif_kalemleri=kalemler,
+            teklif_kalemleri=teklif_kalemleri,
             kayit_tarihi=teklif_sozlugu["kayit_tarihi"],
-            durum=teklif_sozlugu["durum"],
+            durum=TeklifDurumu(teklif_sozlugu["durum"]),
             tedarikci_teklif_no=teklif_sozlugu["tedarikci_teklif_no"],
             iptal_bilgisi=iptal_bilgisi,
             karar_gerekcesi=teklif_sozlugu["karar_gerekcesi"],
@@ -371,14 +387,14 @@ def nesneye_cevir(ham_veri):
 
     odemeler = []
     for odeme_sozlugu in ham_veri["odemeler"]:
-        kalemler = []
+        odeme_kalemleri = []
         for odeme_kalem_sozlugu in odeme_sozlugu["odeme_kalemleri"]:
             odeme_kalemi = OdemeKalemi(
                 kalem_no=odeme_kalem_sozlugu["kalem_no"],
                 fatura_no=odeme_kalem_sozlugu["fatura_no"],
                 tutar=Decimal(odeme_kalem_sozlugu["tutar"]),
             )
-            kalemler.append(odeme_kalemi)
+            odeme_kalemleri.append(odeme_kalemi)
 
         iptal_sozlugu = odeme_sozlugu["iptal_bilgisi"]
         iptal_bilgisi = IptalBilgisi(
@@ -390,8 +406,8 @@ def nesneye_cevir(ham_veri):
         odeme = Odeme(
             odeme_no=odeme_sozlugu["odeme_no"],
             tedarikci_kodu=odeme_sozlugu["tedarikci_kodu"],
-            odeme_yontemi=odeme_sozlugu["odeme_yontemi"],
-            odeme_kalemleri=kalemler,
+            odeme_yontemi=OdemeYontemi(odeme_sozlugu["odeme_yontemi"]),
+            odeme_kalemleri=odeme_kalemleri,
             kayit_tarihi=odeme_sozlugu["kayit_tarihi"],
             odeme_notu=odeme_sozlugu["odeme_notu"],
             iptal_bilgisi=iptal_bilgisi,
@@ -401,7 +417,7 @@ def nesneye_cevir(ham_veri):
     return yeni
 
 
-def bos_veri_olustur():
+def bos_veri_olustur() -> dict[str, Any]:
     """Hiç kayıt yokken veri dosyasının hâlini döndürür (boş şema).
 
     Boş verinin tek evi: yukle dosya yoksa bunu döndürür, senaryolar test
@@ -436,7 +452,7 @@ def bos_veri_olustur():
     }
 
 
-def surum_1den_2ye(ham_veri):
+def surum_1den_2ye(ham_veri: dict[str, Any]) -> dict[str, Any]:
     """Sürüm 1 veri dosyasını sürüm 2 şekline getirir (v1b, E120, E131).
 
     Eski veriye dokunmaz, sadece eksikleri ekler: talep, teklif ve ödeme
@@ -467,7 +483,7 @@ def surum_1den_2ye(ham_veri):
     return ham_veri
 
 
-def yukle(dosya_yolu):
+def yukle(dosya_yolu: str | Path) -> dict[str, Any]:
     """Veri dosyasını okuyup servisin verisine çevirir.
 
     Dosya yoksa boş veriyle başlar (ilk açılış, F4). Dosya bozuksa asla
