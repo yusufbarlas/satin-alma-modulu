@@ -12,15 +12,15 @@ from decimal import Decimal
 
 import pytest
 
-from depolama import bos_veri_olustur, kaydet
-from hatalar import (
+from satin_alma.depolama import bos_veri_olustur, kaydet
+from satin_alma.hatalar import (
     DepolamaError,
     GecersizGirisError,
     IslemYapilamazError,
     KayitBulunamadiError,
 )
-from modeller import NedenliMiktar, ToleransKopyasi
-from servis import SatinAlmaServisi
+from satin_alma.modeller import NedenliMiktar, ToleransKopyasi
+from satin_alma.servis import SatinAlmaServisi
 
 
 def baslangic_verisini_kur(dosya_yolu):
@@ -2067,7 +2067,7 @@ def test_denetim_b4(tmp_path, monkeypatch):
         """Disk dolu taklidi: her çağrıda 10b atar."""
         raise DepolamaError("Kaydedilemedi: disk dolu (test)", kod="10b")
 
-    monkeypatch.setattr("servis.kaydet", sahte_kaydet)
+    monkeypatch.setattr("satin_alma.servis.kaydet", sahte_kaydet)
 
     with pytest.raises(DepolamaError) as hata_bilgisi:
         servis.siparis_ac("TED-0001", [

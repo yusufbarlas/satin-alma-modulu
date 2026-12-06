@@ -8,8 +8,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 
-from para import net_fiyat_hesapla
-from modeller import NedenliMiktar
+from satin_alma.para import net_fiyat_hesapla
+from satin_alma.modeller import NedenliMiktar
 
 
 @dataclass
@@ -450,7 +450,7 @@ def kovalara_ayir(siparis_miktari, gelen_miktar, tolerans, miktar_tavani,
 
 
 if __name__ == "__main__":
-    from modeller import (
+    from satin_alma.modeller import (
         MalKabulDagitimi, FaturaKalemi, SiparisKalemi, ToleransKopyasi,Siparis,Fatura
     )
 

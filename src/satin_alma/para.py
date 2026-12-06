@@ -1,7 +1,7 @@
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from hatalar import GecersizGirisError
-from ayarlar import ISKONTO_TURLERI
+from satin_alma.hatalar import GecersizGirisError
+from satin_alma.ayarlar import ISKONTO_TURLERI
 
 
 def tutara_cevir(metin):

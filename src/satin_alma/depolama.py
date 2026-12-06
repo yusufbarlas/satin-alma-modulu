@@ -3,9 +3,9 @@ import os
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
 
-from ayarlar import VERI_SURUMU
-from hatalar import DepolamaError
-from modeller import (
+from satin_alma.ayarlar import VERI_SURUMU
+from satin_alma.hatalar import DepolamaError
+from satin_alma.modeller import (
     Fatura,
     FaturaKalemi,
     IptalBilgisi,

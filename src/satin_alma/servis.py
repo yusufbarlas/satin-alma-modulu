@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from ayarlar import (
+from satin_alma.ayarlar import (
     IPTAL_GEREKCELERI,
     KALEM_NO_ARTISI,
     KARANTINA_KARAR_GEREKCELERI,
@@ -19,15 +19,15 @@ from ayarlar import (
     ONEKLER,
     TOLERANSLAR,
 )
-from depolama import kaydet, yukle
-from eslestirme import KovaSonucu, kovalara_ayir, kurallari_uygula
-from hatalar import (
+from satin_alma.depolama import kaydet, yukle
+from satin_alma.eslestirme import KovaSonucu, kovalara_ayir, kurallari_uygula
+from satin_alma.hatalar import (
     DepolamaError,
     GecersizGirisError,
     IslemYapilamazError,
     KayitBulunamadiError,
 )
-from modeller import (
+from satin_alma.modeller import (
     Fatura,
     FaturaKalemi,
     KarantinaKarari,
@@ -46,7 +46,7 @@ from modeller import (
     TeklifKalemi,
     ToleransKopyasi,
 )
-from para import iskontoyu_dogrula, net_fiyat_hesapla
+from satin_alma.para import iskontoyu_dogrula, net_fiyat_hesapla
 
 
 @dataclass
@@ -2256,8 +2256,8 @@ class SatinAlmaServisi:
 
 if __name__ == "__main__":
     # Deneme köşesi: test dosyasında küçük bir akış (gerçek veriye yazmaz).
-    from ayarlar import TEST_VERI_DOSYASI
-    from depolama import bos_veri_olustur
+    from satin_alma.ayarlar import TEST_VERI_DOSYASI
+    from satin_alma.depolama import bos_veri_olustur
 
     kaydet(bos_veri_olustur(), TEST_VERI_DOSYASI)
     servis = SatinAlmaServisi(TEST_VERI_DOSYASI)

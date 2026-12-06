@@ -5,3 +5,4 @@ veri.json
 test_veri.json
 notlar/
 *.tmp
+*.egg-info/

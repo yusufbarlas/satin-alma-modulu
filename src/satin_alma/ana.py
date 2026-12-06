@@ -11,21 +11,21 @@ kaydedilmez. Menü servisin iç verisine dokunmaz; okumak için genel
 metotları çağırır (E100, E112).
 """
 
-from ayarlar import (
+from satin_alma.ayarlar import (
     IPTAL_GEREKCELERI,
     KARANTINA_KARAR_GEREKCELERI,
     KARAR_GEREKCELERI,
     ODEME_YONTEMLERI,
     VERI_DOSYASI,
 )
-from hatalar import (
+from satin_alma.hatalar import (
     DepolamaError,
     GecersizGirisError,
     KayitBulunamadiError,
     SatinAlmaError,
 )
-from para import tutara_cevir
-from servis import SatinAlmaServisi
+from satin_alma.para import tutara_cevir
+from satin_alma.servis import SatinAlmaServisi
 
 
 class Vazgecildi(Exception):

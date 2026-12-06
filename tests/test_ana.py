@@ -10,8 +10,8 @@ belgelerin kayıt tarihi bugündür. Çalıştırma: proje klasöründe `pytest 
 import builtins
 from decimal import Decimal
 
-import ana
-from servis import SatinAlmaServisi
+from satin_alma import ana
+from satin_alma.servis import SatinAlmaServisi
 
 
 class GirdiBitti(Exception):

@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from hatalar import GecersizGirisError, IslemYapilamazError
-from para import net_fiyat_hesapla, tutar_yuvarla
+from satin_alma.hatalar import GecersizGirisError, IslemYapilamazError
+from satin_alma.para import net_fiyat_hesapla, tutar_yuvarla
 
 
 SIPARIS_DURUM_GECISLERI = {"TASLAK": ["ONAYLANDI"], "ONAYLANDI": []}
