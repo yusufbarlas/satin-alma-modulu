@@ -4,6 +4,38 @@ from satin_alma.ayarlar import ISKONTO_TURLERI, IskontoTuru
 from satin_alma.hatalar import GecersizGirisError
 
 
+def _binlik_gruplarini_dogrula(metin: str, tam_kisim: str) -> None:
+    """Tutarın virgülden önceki kısmının binlik ayracı kuralını kontrol eder.
+
+    Nokta yoksa tam kısım sadece rakamdır; nokta varsa ilk grup 1-3,
+    sonraki her grup tam 3 rakamdır (E105).
+
+    Args:
+        metin: Kullanıcının yazdığı asıl metin; hata mesajında gösterilir.
+        tam_kisim: Virgülden önceki kısım, ör. "1.250".
+
+    Raises:
+        GecersizGirisError: Kurala uymuyorsa (25a).
+    """
+    gruplar = tam_kisim.split(".")
+    if len(gruplar) == 1 and not gruplar[0].isdigit():
+        raise GecersizGirisError(
+            f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
+            kod="25a",
+        )
+    if len(gruplar) > 1 and (not 1 <= len(gruplar[0]) <= 3 or not gruplar[0].isdigit()):
+        raise GecersizGirisError(
+            f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
+            kod="25a",
+        )
+    for grup in gruplar[1:]:
+        if len(grup) != 3 or not grup.isdigit():
+            raise GecersizGirisError(
+                f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
+                kod="25a",
+            )
+
+
 def tutara_cevir(metin: str) -> Decimal:
     """Türkçe biçimde yazılmış tutarı Decimal'e çevirir (E105).
 
@@ -49,23 +81,7 @@ def tutara_cevir(metin: str) -> Decimal:
             kod="25a",
         )
 
-    gruplar = virgul_parcalari[0].split(".")
-    if len(gruplar) == 1 and not gruplar[0].isdigit():
-        raise GecersizGirisError(
-            f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
-            kod="25a",
-        )
-    if len(gruplar) > 1 and (not 1 <= len(gruplar[0]) <= 3 or not gruplar[0].isdigit()):
-        raise GecersizGirisError(
-            f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
-            kod="25a",
-        )
-    for grup in gruplar[1:]:
-        if len(grup) != 3 or not grup.isdigit():
-            raise GecersizGirisError(
-                f"Geçersiz tutar: {metin} (örnek: 120,50 ya da 1.250,50)",
-                kod="25a",
-            )
+    _binlik_gruplarini_dogrula(metin, virgul_parcalari[0])
 
     noktasiz_metin = temiz_metin.replace(".", "")
     python_bicimi = noktasiz_metin.replace(",", ".")

@@ -369,6 +369,68 @@ class SatinAlmaServisi:
                 kod=kod,
             )
 
+    def _kalemi_dogrula(
+        self,
+        kalem: KalemGirdisi,
+        kalem_no: int,
+        fiyat_alani: str,
+        fiyat_zorunlu: bool,
+    ) -> None:
+        """Tek bir kalem sözlüğünü ortak kurallara göre kontrol eder.
+
+        Hata kodları ve sıra _kalemleri_dogrula'daki gibidir; kalem_no
+        sadece hata mesajı içindir.
+        """
+        fiyat = kalem.get(fiyat_alani)
+
+        if not kalem["malzeme_adi"] or not kalem["malzeme_adi"].strip():
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: malzeme adı boş olamaz",
+                kod="2c",
+            )
+        if not kalem["birim"] or not kalem["birim"].strip():
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: birim boş olamaz",
+                kod="2c",
+            )
+        if not isinstance(kalem["miktar"], Decimal):
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: miktar sayı olmalı",
+                kod="2d",
+            )
+        if (fiyat is not None or fiyat_zorunlu) and not isinstance(fiyat, Decimal):
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: birim fiyat sayı olmalı",
+                kod="2d",
+            )
+        if kalem["miktar"] <= 0:
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: miktar 0'dan büyük olmalı",
+                kod="2e",
+            )
+        if fiyat is not None and fiyat <= 0:
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: birim fiyat 0'dan büyük olmalı",
+                kod="2e",
+            )
+        if kalem["kategori"] not in TOLERANSLAR:
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: geçersiz kategori: {kalem['kategori']}",
+                kod="2f",
+            )
+        miktar_tavani = kalem.get("miktar_tavani")
+        if miktar_tavani is not None and miktar_tavani < 0:
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: miktar tavanı negatif olamaz",
+                kod="2g",
+            )
+        if fiyat is not None:
+            iskontoyu_dogrula(
+                fiyat,
+                kalem.get("iskonto_turu", IskontoTuru.ORAN),
+                kalem.get("iskonto_degeri", Decimal("0")),
+            )
+
     def _kalemleri_dogrula(
         self,
         kalemler: list[KalemGirdisi],
@@ -404,55 +466,7 @@ class SatinAlmaServisi:
 
         kalem_no = KALEM_NO_ARTISI
         for kalem in kalemler:
-            fiyat = kalem.get(fiyat_alani)
-
-            if not kalem["malzeme_adi"] or not kalem["malzeme_adi"].strip():
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: malzeme adı boş olamaz",
-                    kod="2c",
-                )
-            if not kalem["birim"] or not kalem["birim"].strip():
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: birim boş olamaz",
-                    kod="2c",
-                )
-            if not isinstance(kalem["miktar"], Decimal):
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: miktar sayı olmalı",
-                    kod="2d",
-                )
-            if (fiyat is not None or fiyat_zorunlu) and not isinstance(fiyat, Decimal):
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: birim fiyat sayı olmalı",
-                    kod="2d",
-                )
-            if kalem["miktar"] <= 0:
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: miktar 0'dan büyük olmalı",
-                    kod="2e",
-                )
-            if fiyat is not None and fiyat <= 0:
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: birim fiyat 0'dan büyük olmalı",
-                    kod="2e",
-                )
-            if kalem["kategori"] not in TOLERANSLAR:
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: geçersiz kategori: {kalem['kategori']}",
-                    kod="2f",
-                )
-            miktar_tavani = kalem.get("miktar_tavani")
-            if miktar_tavani is not None and miktar_tavani < 0:
-                raise GecersizGirisError(
-                    f"Kalem {kalem_no}: miktar tavanı negatif olamaz",
-                    kod="2g",
-                )
-            if fiyat is not None:
-                iskontoyu_dogrula(
-                    fiyat,
-                    kalem.get("iskonto_turu", IskontoTuru.ORAN),
-                    kalem.get("iskonto_degeri", Decimal("0")),
-                )
+            self._kalemi_dogrula(kalem, kalem_no, fiyat_alani, fiyat_zorunlu)
             kalem_no += KALEM_NO_ARTISI
 
     def _aktif_siparis_kalemi_bul(
@@ -731,6 +745,39 @@ class SatinAlmaServisi:
         talep.karar_tarihi = tarih
         self._kaydet()
 
+    def _talebe_bagli_aktif_belgeleri_kontrol_et(self, talep_no: str) -> None:
+        """Talebe bağlı aktif teklif ya da sipariş varsa iptali durdurur (R3).
+
+        Aktif teklif: iptal edilmemiş ve reddedilmemiş. Aktif sipariş:
+        iptal edilmemiş.
+
+        Raises:
+            IslemYapilamazError: Bağlı aktif teklif ya da sipariş varsa (22a).
+        """
+        for teklif in self.teklifler.values():
+            if (
+                teklif.durum == TeklifDurumu.REDDEDILDI
+                or teklif.iptal_bilgisi.iptal_edildi
+            ):
+                continue
+            for teklif_kalemi in teklif.teklif_kalemleri:
+                if teklif_kalemi.talep_no == talep_no:
+                    raise IslemYapilamazError(
+                        f"{talep_no}: talebe bağlı aktif teklif var "
+                        f"({teklif.teklif_no}), önce teklifi iptal edin",
+                        kod="22a",
+                    )
+        for siparis in self.siparisler.values():
+            if siparis.iptal_bilgisi.iptal_edildi:
+                continue
+            for siparis_kalemi in siparis.siparis_kalemleri:
+                if siparis_kalemi.talep_no == talep_no:
+                    raise IslemYapilamazError(
+                        f"{talep_no}: talebe bağlı aktif sipariş var "
+                        f"({siparis.siparis_no}), önce siparişi iptal edin",
+                        kod="22a",
+                    )
+
     def talep_iptal_et(
         self,
         talep_no: str,
@@ -764,29 +811,7 @@ class SatinAlmaServisi:
                 f"{talep_no}: talep zaten iptal edilmiş",
                 kod="22c",
             )
-        for teklif in self.teklifler.values():
-            if (
-                teklif.durum == TeklifDurumu.REDDEDILDI
-                or teklif.iptal_bilgisi.iptal_edildi
-            ):
-                continue
-            for teklif_kalemi in teklif.teklif_kalemleri:
-                if teklif_kalemi.talep_no == talep_no:
-                    raise IslemYapilamazError(
-                        f"{talep_no}: talebe bağlı aktif teklif var "
-                        f"({teklif.teklif_no}), önce teklifi iptal edin",
-                        kod="22a",
-                    )
-        for siparis in self.siparisler.values():
-            if siparis.iptal_bilgisi.iptal_edildi:
-                continue
-            for siparis_kalemi in siparis.siparis_kalemleri:
-                if siparis_kalemi.talep_no == talep_no:
-                    raise IslemYapilamazError(
-                        f"{talep_no}: talebe bağlı aktif sipariş var "
-                        f"({siparis.siparis_no}), önce siparişi iptal edin",
-                        kod="22a",
-                    )
+        self._talebe_bagli_aktif_belgeleri_kontrol_et(talep_no)
         self._gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
@@ -849,7 +874,7 @@ class SatinAlmaServisi:
 
         self._kalemleri_dogrula(hazir_kalemler)
 
-        gorulen_baglar = []
+        gorulen_baglar: list[tuple[str, int]] = []
         for hazir_kalem, talep_kalemi in zip(
             hazir_kalemler, bagli_talep_kalemleri, strict=True
         ):
@@ -1040,6 +1065,100 @@ class SatinAlmaServisi:
         teklif.iptal_bilgisi.iptal_et(gerekce, notu, tarih)
         self._kaydet()
 
+    def _siparis_teklifini_kontrol_et(
+        self, teklif_no: str, tedarikci_kodu: str
+    ) -> None:
+        """Kalemin bağlı olduğu teklif siparişe dönüşebilir mi, kontrol eder.
+
+        Raises:
+            KayitBulunamadiError: Teklif yoksa (20a).
+            IslemYapilamazError: Teklif iptal edilmiş ya da ACIK değilse (20b),
+                başka tedarikçinin teklifiyse (20e).
+        """
+        teklif = self._kayit_bul(self.teklifler, teklif_no, kod="20a")
+        if teklif.iptal_bilgisi.iptal_edildi or teklif.durum != TeklifDurumu.ACIK:
+            raise IslemYapilamazError(
+                f"{teklif_no}: sadece iptal edilmemiş ACIK tekliften "
+                f"sipariş açılır (şu an {teklif.durum})",
+                kod="20b",
+            )
+        if teklif.tedarikci_kodu != tedarikci_kodu:
+            raise IslemYapilamazError(
+                f"{teklif_no}: teklif başka tedarikçinin ({teklif.tedarikci_kodu})",
+                kod="20e",
+            )
+
+    def _siparis_talep_bagini_dogrula(
+        self,
+        hazir_kalem: KalemGirdisi,
+        talep_kalemi: TalepKalemi,
+        gorulen_baglar: list[tuple[str, int]],
+    ) -> tuple[str, int]:
+        """Sipariş kaleminin talep bağını kontrol eder, bağı döndürür.
+
+        Returns:
+            (talep no, talep kalem no); çağıran görülen bağlara ekler.
+
+        Raises:
+            GecersizGirisError: Aynı talep kalemi siparişte iki kez girildiyse
+                (20i).
+            IslemYapilamazError: Talep kalemi başka aktif siparişe bağlıysa
+                (20c), sipariş miktarı talep miktarından büyükse (20g).
+        """
+        bag = (hazir_kalem["talep_no"], hazir_kalem["talep_kalem_no"])
+        if bag in gorulen_baglar:
+            raise GecersizGirisError(
+                f"{bag[0]} / {bag[1]}: aynı talep kalemi siparişte iki kez girilmiş",
+                kod="20i",
+            )
+        bagli_siparis = self._aktif_siparis_kalemi_bul(bag[0], bag[1])
+        if bagli_siparis is not None:
+            raise IslemYapilamazError(
+                f"{bag[0]} / {bag[1]}: talep kalemi zaten "
+                f"{bagli_siparis.siparis_no} siparişine bağlı",
+                kod="20c",
+            )
+        if hazir_kalem["miktar"] > talep_kalemi.miktar:
+            raise IslemYapilamazError(
+                f"{bag[0]} / {bag[1]}: sipariş miktarı "
+                f"({hazir_kalem['miktar']}) talep miktarından "
+                f"({talep_kalemi.miktar}) büyük olamaz",
+                kod="20g",
+            )
+        return bag
+
+    def _siparis_kalemi_kur(
+        self, kalem: KalemGirdisi, kalem_no: int, tolerans: ToleransKopyasi | None
+    ) -> SiparisKalemi:
+        """Doğrulanmış giriş kaleminden SiparisKalemi kurar.
+
+        Tolerans verilmediyse kategori ayarından kopyalanır (E59); birim
+        boşluksuz ve küçük harfle saklanır (E126).
+        """
+        if tolerans is not None:
+            kalem_toleransi = tolerans
+        else:
+            kalem_toleransi = ToleransKopyasi(
+                **TOLERANSLAR[kalem["kategori"]],
+                kucuk_fark_esigi=KUCUK_FARK_ESIGI,
+            )
+        return SiparisKalemi(
+            kalem_no=kalem_no,
+            malzeme_adi=kalem["malzeme_adi"],
+            miktar=kalem["miktar"],
+            birim=kalem["birim"].strip().lower(),
+            birim_fiyat=kalem["birim_fiyat"],
+            kategori=Kategori(kalem["kategori"]),
+            tolerans=kalem_toleransi,
+            iskonto_turu=IskontoTuru(kalem.get("iskonto_turu", IskontoTuru.ORAN)),
+            iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
+            miktar_tavani=kalem.get("miktar_tavani", None),
+            talep_no=kalem.get("talep_no"),
+            talep_kalem_no=kalem.get("talep_kalem_no"),
+            teklif_no=kalem.get("teklif_no"),
+            teklif_kalem_no=kalem.get("teklif_kalem_no"),
+        )
+
     def siparis_ac(
         self,
         tedarikci_kodu: str,
@@ -1108,53 +1227,20 @@ class SatinAlmaServisi:
 
         self._kalemleri_dogrula(hazir_kalemler)
 
-        gorulen_baglar = []
+        gorulen_baglar: list[tuple[str, int]] = []
         for hazir_kalem, talep_kalemi in zip(
             hazir_kalemler, bagli_talep_kalemleri, strict=True
         ):
             teklif_no = hazir_kalem.get("teklif_no")
             if teklif_no is not None:
-                teklif = self._kayit_bul(self.teklifler, teklif_no, kod="20a")
-                if (
-                    teklif.iptal_bilgisi.iptal_edildi
-                    or teklif.durum != TeklifDurumu.ACIK
-                ):
-                    raise IslemYapilamazError(
-                        f"{teklif_no}: sadece iptal edilmemiş ACIK tekliften "
-                        f"sipariş açılır (şu an {teklif.durum})",
-                        kod="20b",
-                    )
-                if teklif.tedarikci_kodu != tedarikci_kodu:
-                    raise IslemYapilamazError(
-                        f"{teklif_no}: teklif başka tedarikçinin "
-                        f"({teklif.tedarikci_kodu})",
-                        kod="20e",
-                    )
-
+                self._siparis_teklifini_kontrol_et(teklif_no, tedarikci_kodu)
             if talep_kalemi is None:
                 continue
-            bag = (hazir_kalem["talep_no"], hazir_kalem["talep_kalem_no"])
-            if bag in gorulen_baglar:
-                raise GecersizGirisError(
-                    f"{bag[0]} / {bag[1]}: aynı talep kalemi siparişte iki "
-                    f"kez girilmiş",
-                    kod="20i",
+            gorulen_baglar.append(
+                self._siparis_talep_bagini_dogrula(
+                    hazir_kalem, talep_kalemi, gorulen_baglar
                 )
-            bagli_siparis = self._aktif_siparis_kalemi_bul(bag[0], bag[1])
-            if bagli_siparis is not None:
-                raise IslemYapilamazError(
-                    f"{bag[0]} / {bag[1]}: talep kalemi zaten "
-                    f"{bagli_siparis.siparis_no} siparişine bağlı",
-                    kod="20c",
-                )
-            if hazir_kalem["miktar"] > talep_kalemi.miktar:
-                raise IslemYapilamazError(
-                    f"{bag[0]} / {bag[1]}: sipariş miktarı "
-                    f"({hazir_kalem['miktar']}) talep miktarından "
-                    f"({talep_kalemi.miktar}) büyük olamaz",
-                    kod="20g",
-                )
-            gorulen_baglar.append(bag)
+            )
 
         if tarih is None:
             tarih = date.today().isoformat()
@@ -1162,31 +1248,9 @@ class SatinAlmaServisi:
         siparis_kalemleri = []
         kalem_no = KALEM_NO_ARTISI
         for kalem in hazir_kalemler:
-            if tolerans is not None:
-                kalem_toleransi = tolerans
-            else:
-                kalem_toleransi = ToleransKopyasi(
-                    **TOLERANSLAR[kalem["kategori"]],
-                    kucuk_fark_esigi=KUCUK_FARK_ESIGI,
-                )
-
-            siparis_kalemi = SiparisKalemi(
-                kalem_no=kalem_no,
-                malzeme_adi=kalem["malzeme_adi"],
-                miktar=kalem["miktar"],
-                birim=kalem["birim"].strip().lower(),
-                birim_fiyat=kalem["birim_fiyat"],
-                kategori=Kategori(kalem["kategori"]),
-                tolerans=kalem_toleransi,
-                iskonto_turu=IskontoTuru(kalem.get("iskonto_turu", IskontoTuru.ORAN)),
-                iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
-                miktar_tavani=kalem.get("miktar_tavani", None),
-                talep_no=kalem.get("talep_no"),
-                talep_kalem_no=kalem.get("talep_kalem_no"),
-                teklif_no=kalem.get("teklif_no"),
-                teklif_kalem_no=kalem.get("teklif_kalem_no"),
+            siparis_kalemleri.append(
+                self._siparis_kalemi_kur(kalem, kalem_no, tolerans)
             )
-            siparis_kalemleri.append(siparis_kalemi)
             kalem_no += KALEM_NO_ARTISI
 
         siparis_no = self._numara_ver(ONEKLER["siparis"])
@@ -1339,6 +1403,127 @@ class SatinAlmaServisi:
         """
         return list(self.tedarikciler.values())
 
+    def _mal_kabul_yapilabilir_siparis(self, siparis_no: str) -> Siparis:
+        """Mal kabulü yapılacak siparişi bulur; uygun değilse durdurur.
+
+        Raises:
+            KayitBulunamadiError: Sipariş yoksa (4a).
+            IslemYapilamazError: Sipariş iptal edilmiş ya da onaylı değilse
+                (4b); siparişin aktif mal kabulü zaten varsa (4c).
+        """
+        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="4a")
+        if siparis.iptal_bilgisi.iptal_edildi:
+            raise IslemYapilamazError(
+                f"{siparis_no}: sipariş iptal edilmiş, mal kabul yapılamaz",
+                kod="4b",
+            )
+        if siparis.durum != SiparisDurumu.ONAYLANDI:
+            raise IslemYapilamazError(
+                f"{siparis_no}: sipariş onaylı değil, mal kabul yapılamaz",
+                kod="4b",
+            )
+        if self._aktif_mal_kabuller(siparis_no):
+            raise IslemYapilamazError(
+                f"{siparis_no}: siparişin iptal edilmemiş bir mal kabulü zaten var",
+                kod="4c",
+            )
+        return siparis
+
+    def _mal_kabul_miktarlarini_dogrula(
+        self, kalem: KalemGirdisi
+    ) -> tuple[Decimal, Decimal]:
+        """Mal kabul satırının gelen ve yanlış ürün miktarlarını kontrol eder.
+
+        Returns:
+            (gelen miktar, yanlış ürün miktarı); yanlış ürün verilmediyse 0.
+
+        Raises:
+            GecersizGirisError: Miktar Decimal değilse (4e), negatifse (4f),
+                yanlış ürün gelen miktardan büyükse (4h).
+        """
+        gelen_miktar = kalem["gelen_miktar"]
+        yanlis_urun_miktari = kalem.get("yanlis_urun_miktari", Decimal("0"))
+
+        if not isinstance(gelen_miktar, Decimal) or not isinstance(
+            yanlis_urun_miktari, Decimal
+        ):
+            raise GecersizGirisError(
+                f"Kalem {kalem['siparis_kalem_no']}: gelen ve yanlış ürün "
+                f"miktarı sayı olmalı",
+                kod="4e",
+            )
+
+        if gelen_miktar < 0 or yanlis_urun_miktari < 0:
+            raise GecersizGirisError("Miktar negatif olamaz", kod="4f")
+        if yanlis_urun_miktari > gelen_miktar:
+            raise GecersizGirisError(
+                f"Yanlış ürün miktarı ({yanlis_urun_miktari}) gelen "
+                f"miktardan ({gelen_miktar}) büyük olamaz",
+                kod="4h",
+            )
+        return gelen_miktar, yanlis_urun_miktari
+
+    def _mal_kabul_kalemi_kur(
+        self,
+        siparis_kalemi: SiparisKalemi,
+        kalem_no: int,
+        gelen_miktar: Decimal,
+        yanlis_urun_miktari: Decimal,
+        tir_kapida: bool,
+    ) -> tuple[MalKabulKalemi, KovaSonucu]:
+        """Doğru ürünü kovalara ayırır, yanlış ürünü kapıda redde ekler.
+
+        Returns:
+            (MalKabulKalemi, kova sonucu); kova sonucu menüde sınırı göstermek
+            için MalKabulSonucu'na girer.
+        """
+        net_birim_fiyat = net_fiyat_hesapla(
+            birim_fiyat=siparis_kalemi.birim_fiyat,
+            iskonto_turu=siparis_kalemi.iskonto_turu,
+            iskonto_degeri=siparis_kalemi.iskonto_degeri,
+        )
+        kova = kovalara_ayir(
+            siparis_miktari=siparis_kalemi.miktar,
+            gelen_miktar=gelen_miktar - yanlis_urun_miktari,
+            tolerans=siparis_kalemi.tolerans,
+            miktar_tavani=siparis_kalemi.miktar_tavani,
+            birim=siparis_kalemi.birim,
+            net_birim_fiyat=net_birim_fiyat,
+            tir_kapida=tir_kapida,
+        )
+        kapida_redler = kova.kapida_redler
+        if yanlis_urun_miktari > 0:
+            kapida_redler = kapida_redler + [
+                NedenliMiktar(
+                    neden=KapidaRedNedeni.YANLIS_URUN, miktar=yanlis_urun_miktari
+                )
+            ]
+        mal_kabul_kalemi = MalKabulKalemi(
+            kalem_no=kalem_no,
+            siparis_kalem_no=siparis_kalemi.kalem_no,
+            kabul_edilen_miktar=kova.kabul,
+            karantinalar=kova.karantinalar,
+            kapida_redler=kapida_redler,
+        )
+        return mal_kabul_kalemi, kova
+
+    def _bekleyen_faturalari_eslestir(self, siparis_no: str) -> list[str]:
+        """Siparişin eşleşme bekleyen aktif faturalarını eşleştirir (R2).
+
+        Returns:
+            Eşleştirilen fatura numaraları; yoksa boş liste.
+        """
+        eslesen_faturalar = []
+        for fatura in self.faturalar.values():
+            if (
+                fatura.durum == FaturaDurumu.ESLESME_BEKLIYOR
+                and not fatura.iptal_bilgisi.iptal_edildi
+                and fatura.siparis_no == siparis_no
+            ):
+                self.eslestir(fatura.fatura_no)
+                eslesen_faturalar.append(fatura.fatura_no)
+        return eslesen_faturalar
+
     def mal_kabul_kaydet(
         self,
         siparis_no: str,
@@ -1378,22 +1563,7 @@ class SatinAlmaServisi:
                 yanlış ürün gelen miktardan büyükse (4h), hiç kalem
                 oluşmadıysa (4g), aynı sipariş kalemi iki kez girildiyse (4i).
         """
-        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="4a")
-        if siparis.iptal_bilgisi.iptal_edildi:
-            raise IslemYapilamazError(
-                f"{siparis_no}: sipariş iptal edilmiş, mal kabul yapılamaz",
-                kod="4b",
-            )
-        if siparis.durum != SiparisDurumu.ONAYLANDI:
-            raise IslemYapilamazError(
-                f"{siparis_no}: sipariş onaylı değil, mal kabul yapılamaz",
-                kod="4b",
-            )
-        if self._aktif_mal_kabuller(siparis_no):
-            raise IslemYapilamazError(
-                f"{siparis_no}: siparişin iptal edilmemiş bir mal kabulü zaten var",
-                kod="4c",
-            )
+        siparis = self._mal_kabul_yapilabilir_siparis(siparis_no)
         if tarih is None:
             tarih = date.today().isoformat()
 
@@ -1405,26 +1575,9 @@ class SatinAlmaServisi:
         kova_sonuclari = {}
         kalem_no = KALEM_NO_ARTISI
         for kalem in kalemler:
-            gelen_miktar = kalem["gelen_miktar"]
-            yanlis_urun_miktari = kalem.get("yanlis_urun_miktari", Decimal("0"))
-
-            if not isinstance(gelen_miktar, Decimal) or not isinstance(
-                yanlis_urun_miktari, Decimal
-            ):
-                raise GecersizGirisError(
-                    f"Kalem {kalem['siparis_kalem_no']}: gelen ve yanlış ürün "
-                    f"miktarı sayı olmalı",
-                    kod="4e",
-                )
-
-            if gelen_miktar < 0 or yanlis_urun_miktari < 0:
-                raise GecersizGirisError("Miktar negatif olamaz", kod="4f")
-            if yanlis_urun_miktari > gelen_miktar:
-                raise GecersizGirisError(
-                    f"Yanlış ürün miktarı ({yanlis_urun_miktari}) gelen "
-                    f"miktardan ({gelen_miktar}) büyük olamaz",
-                    kod="4h",
-                )
+            gelen_miktar, yanlis_urun_miktari = self._mal_kabul_miktarlarini_dogrula(
+                kalem
+            )
             if gelen_miktar == 0 and yanlis_urun_miktari == 0:
                 continue
             if kalem["siparis_kalem_no"] not in siparis_kalemleri:
@@ -1440,38 +1593,14 @@ class SatinAlmaServisi:
                     kod="4i",
                 )
 
-            siparis_kalemi = siparis_kalemleri[kalem["siparis_kalem_no"]]
-            net_birim_fiyat = net_fiyat_hesapla(
-                birim_fiyat=siparis_kalemi.birim_fiyat,
-                iskonto_turu=siparis_kalemi.iskonto_turu,
-                iskonto_degeri=siparis_kalemi.iskonto_degeri,
+            mal_kabul_kalemi, kova = self._mal_kabul_kalemi_kur(
+                siparis_kalemleri[kalem["siparis_kalem_no"]],
+                kalem_no,
+                gelen_miktar,
+                yanlis_urun_miktari,
+                tir_kapida,
             )
-            kova = kovalara_ayir(
-                siparis_miktari=siparis_kalemi.miktar,
-                gelen_miktar=gelen_miktar - yanlis_urun_miktari,
-                tolerans=siparis_kalemi.tolerans,
-                miktar_tavani=siparis_kalemi.miktar_tavani,
-                birim=siparis_kalemi.birim,
-                net_birim_fiyat=net_birim_fiyat,
-                tir_kapida=tir_kapida,
-            )
-            kapida_redler = kova.kapida_redler
-            if yanlis_urun_miktari > 0:
-                kapida_redler = kapida_redler + [
-                    NedenliMiktar(
-                        neden=KapidaRedNedeni.YANLIS_URUN, miktar=yanlis_urun_miktari
-                    )
-                ]
-
-            mal_kabul_kalemleri.append(
-                MalKabulKalemi(
-                    kalem_no=kalem_no,
-                    siparis_kalem_no=kalem["siparis_kalem_no"],
-                    kabul_edilen_miktar=kova.kabul,
-                    karantinalar=kova.karantinalar,
-                    kapida_redler=kapida_redler,
-                )
-            )
+            mal_kabul_kalemleri.append(mal_kabul_kalemi)
             kova_sonuclari[kalem["siparis_kalem_no"]] = kova
             kalem_no += KALEM_NO_ARTISI
 
@@ -1492,20 +1621,161 @@ class SatinAlmaServisi:
         self.mal_kabuller[mal_kabul_no] = mal_kabul
         self._kaydet()
 
-        eslesen_faturalar = []
-        for fatura in self.faturalar.values():
-            if (
-                fatura.durum == FaturaDurumu.ESLESME_BEKLIYOR
-                and not fatura.iptal_bilgisi.iptal_edildi
-                and fatura.siparis_no == siparis_no
-            ):
-                self.eslestir(fatura.fatura_no)
-                eslesen_faturalar.append(fatura.fatura_no)
-
         return MalKabulSonucu(
             mal_kabul=mal_kabul,
             kova_sonuclari=kova_sonuclari,
-            eslesen_faturalar=eslesen_faturalar,
+            eslesen_faturalar=self._bekleyen_faturalari_eslestir(siparis_no),
+        )
+
+    def _faturalanabilir_siparis(self, siparis_no: str) -> Siparis:
+        """Faturası girilecek siparişi bulur; onaylı ve aktif değilse durdurur.
+
+        Raises:
+            KayitBulunamadiError: Sipariş yoksa (5a).
+            IslemYapilamazError: Sipariş iptal edilmiş ya da onaylı değilse (5b).
+        """
+        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="5a")
+        if siparis.iptal_bilgisi.iptal_edildi:
+            raise IslemYapilamazError(
+                f"{siparis_no}: sipariş iptal edilmiş, fatura kaydedilemez",
+                kod="5b",
+            )
+        if siparis.durum != SiparisDurumu.ONAYLANDI:
+            raise IslemYapilamazError(
+                f"{siparis_no}: sipariş onaylı değil, fatura kaydedilemez",
+                kod="5b",
+            )
+        return siparis
+
+    def _aktif_fatura_cakismasini_kontrol_et(
+        self, siparis: Siparis, tedarikci_fatura_no: str
+    ) -> None:
+        """Aktif faturalarla çakışmayı kontrol eder (mükerrer no, ikinci fatura).
+
+        Reddedilen ve iptal edilen faturalar sayılmaz.
+
+        Raises:
+            IslemYapilamazError: Aynı tedarikçinin aynı numaralı aktif
+                faturası varsa (14a); siparişin aktif faturası varsa (5c).
+        """
+        for fatura in self.faturalar.values():
+            if (
+                fatura.durum == FaturaDurumu.REDDEDILDI
+                or fatura.iptal_bilgisi.iptal_edildi
+            ):
+                continue
+            faturanin_siparisi = self._kayit_bul(
+                self.siparisler, fatura.siparis_no, kod="26c"
+            )
+            if (
+                faturanin_siparisi.tedarikci_kodu == siparis.tedarikci_kodu
+                and fatura.tedarikci_fatura_no.strip().upper() == tedarikci_fatura_no
+            ):
+                raise IslemYapilamazError(
+                    f"Bu tedarikçinin {tedarikci_fatura_no} numaralı faturası "
+                    f"zaten {fatura.fatura_no} olarak kayıtlı",
+                    kod="14a",
+                )
+            if fatura.siparis_no == siparis.siparis_no:
+                raise IslemYapilamazError(
+                    f"{siparis.siparis_no}: siparişin aktif faturası zaten var "
+                    f"({fatura.fatura_no})",
+                    kod="5c",
+                )
+
+    def _fatura_kalemlerini_kur(
+        self, siparis: Siparis, kalemler: list[KalemGirdisi]
+    ) -> list[FaturaKalemi]:
+        """Giriş kalemlerini doğrulayıp FaturaKalemi listesine çevirir.
+
+        Miktarı 0 olan kalem atlanır; numara 10, 20, ... diye verilir.
+
+        Raises:
+            GecersizGirisError: Miktar / fiyat Decimal değilse (5f), miktar
+                negatif ya da fiyat ≤ 0 ise (5g), iskonto geçersizse (13a),
+                aynı kalem iki kez girildiyse (5i), hiç kalem kalmadıysa (5h).
+            IslemYapilamazError: Kalem siparişte yoksa (5e).
+        """
+        siparis_kalemleri = {}
+        for siparis_kalemi in siparis.siparis_kalemleri:
+            siparis_kalemleri[siparis_kalemi.kalem_no] = siparis_kalemi
+
+        fatura_kalemleri: list[FaturaKalemi] = []
+        kalem_no = KALEM_NO_ARTISI
+        for kalem in kalemler:
+            if not isinstance(kalem["miktar"], Decimal) or not isinstance(
+                kalem["birim_fiyat"], Decimal
+            ):
+                raise GecersizGirisError(
+                    f"Kalem {kalem['siparis_kalem_no']}: miktar ve birim fiyat "
+                    f"sayı olmalı",
+                    kod="5f",
+                )
+            if kalem["miktar"] < 0:
+                raise GecersizGirisError("Miktar negatif olamaz", kod="5g")
+            if kalem["miktar"] == 0:
+                continue
+            self._fatura_kalemini_dogrula(
+                siparis, kalem, siparis_kalemleri, fatura_kalemleri
+            )
+            fatura_kalemleri.append(
+                FaturaKalemi(
+                    kalem_no=kalem_no,
+                    siparis_kalem_no=kalem["siparis_kalem_no"],
+                    miktar=kalem["miktar"],
+                    birim_fiyat=kalem["birim_fiyat"],
+                    mal_kabul_dagitimi=[],
+                    iskonto_turu=IskontoTuru(
+                        kalem.get("iskonto_turu", IskontoTuru.ORAN)
+                    ),
+                    iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
+                )
+            )
+            kalem_no += KALEM_NO_ARTISI
+
+        if not fatura_kalemleri:
+            raise GecersizGirisError(
+                "Faturada en az bir kalem olmalı",
+                kod="5h",
+            )
+        return fatura_kalemleri
+
+    def _fatura_kalemini_dogrula(
+        self,
+        siparis: Siparis,
+        kalem: KalemGirdisi,
+        siparis_kalemleri: dict[int, SiparisKalemi],
+        fatura_kalemleri: list[FaturaKalemi],
+    ) -> None:
+        """Miktarı 0'dan büyük bir fatura kalemini kurallara göre kontrol eder.
+
+        Raises:
+            GecersizGirisError: Fiyat ≤ 0 ise (5g), kalem iki kez girildiyse
+                (5i), iskonto geçersizse (13a).
+            IslemYapilamazError: Kalem siparişte yoksa (5e).
+        """
+        if kalem["birim_fiyat"] <= 0:
+            raise GecersizGirisError(
+                "Birim fiyat 0'dan büyük olmalı",
+                kod="5g",
+            )
+        if kalem["siparis_kalem_no"] not in siparis_kalemleri:
+            raise IslemYapilamazError(
+                f"{siparis.siparis_no}: {kalem['siparis_kalem_no']} numaralı "
+                f"kalem siparişte yok",
+                kod="5e",
+            )
+        for onceki_kalem in fatura_kalemleri:
+            if onceki_kalem.siparis_kalem_no == kalem["siparis_kalem_no"]:
+                raise GecersizGirisError(
+                    f"{siparis.siparis_no}: {kalem['siparis_kalem_no']} numaralı "
+                    f"kalem faturada iki kez girilmiş",
+                    kod="5i",
+                )
+        iskontoyu_dogrula(
+            kalem["birim_fiyat"],
+            kalem.get("iskonto_turu", IskontoTuru.ORAN),
+            kalem.get("iskonto_degeri", Decimal("0")),
         )
 
     def fatura_kaydet(
@@ -1547,17 +1817,7 @@ class SatinAlmaServisi:
                 (13a), hiç kalem oluşmadıysa (5h), aynı sipariş kalemi
                 iki kez girildiyse (5i).
         """
-        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="5a")
-        if siparis.iptal_bilgisi.iptal_edildi:
-            raise IslemYapilamazError(
-                f"{siparis_no}: sipariş iptal edilmiş, fatura kaydedilemez",
-                kod="5b",
-            )
-        if siparis.durum != SiparisDurumu.ONAYLANDI:
-            raise IslemYapilamazError(
-                f"{siparis_no}: sipariş onaylı değil, fatura kaydedilemez",
-                kod="5b",
-            )
+        siparis = self._faturalanabilir_siparis(siparis_no)
         if not tedarikci_fatura_no or not tedarikci_fatura_no.strip():
             raise GecersizGirisError(
                 "Tedarikçi fatura no boş olamaz",
@@ -1565,96 +1825,12 @@ class SatinAlmaServisi:
             )
         tedarikci_fatura_no = tedarikci_fatura_no.strip().upper()
 
-        for fatura in self.faturalar.values():
-            if (
-                fatura.durum == FaturaDurumu.REDDEDILDI
-                or fatura.iptal_bilgisi.iptal_edildi
-            ):
-                continue
-            faturanin_siparisi = self._kayit_bul(
-                self.siparisler, fatura.siparis_no, kod="26c"
-            )
-            if (
-                faturanin_siparisi.tedarikci_kodu == siparis.tedarikci_kodu
-                and fatura.tedarikci_fatura_no.strip().upper() == tedarikci_fatura_no
-            ):
-                raise IslemYapilamazError(
-                    f"Bu tedarikçinin {tedarikci_fatura_no} numaralı faturası "
-                    f"zaten {fatura.fatura_no} olarak kayıtlı",
-                    kod="14a",
-                )
-            if fatura.siparis_no == siparis_no:
-                raise IslemYapilamazError(
-                    f"{siparis_no}: siparişin aktif faturası zaten var "
-                    f"({fatura.fatura_no})",
-                    kod="5c",
-                )
+        self._aktif_fatura_cakismasini_kontrol_et(siparis, tedarikci_fatura_no)
 
         if tarih is None:
             tarih = date.today().isoformat()
 
-        siparis_kalemleri = {}
-        for siparis_kalemi in siparis.siparis_kalemleri:
-            siparis_kalemleri[siparis_kalemi.kalem_no] = siparis_kalemi
-
-        fatura_kalemleri: list[FaturaKalemi] = []
-        kalem_no = KALEM_NO_ARTISI
-        for kalem in kalemler:
-            if not isinstance(kalem["miktar"], Decimal) or not isinstance(
-                kalem["birim_fiyat"], Decimal
-            ):
-                raise GecersizGirisError(
-                    f"Kalem {kalem['siparis_kalem_no']}: miktar ve birim fiyat "
-                    f"sayı olmalı",
-                    kod="5f",
-                )
-            if kalem["miktar"] < 0:
-                raise GecersizGirisError("Miktar negatif olamaz", kod="5g")
-            if kalem["miktar"] == 0:
-                continue
-            if kalem["birim_fiyat"] <= 0:
-                raise GecersizGirisError(
-                    "Birim fiyat 0'dan büyük olmalı",
-                    kod="5g",
-                )
-            if kalem["siparis_kalem_no"] not in siparis_kalemleri:
-                raise IslemYapilamazError(
-                    f"{siparis_no}: {kalem['siparis_kalem_no']} numaralı "
-                    f"kalem siparişte yok",
-                    kod="5e",
-                )
-            for onceki_kalem in fatura_kalemleri:
-                if onceki_kalem.siparis_kalem_no == kalem["siparis_kalem_no"]:
-                    raise GecersizGirisError(
-                        f"{siparis_no}: {kalem['siparis_kalem_no']} numaralı "
-                        f"kalem faturada iki kez girilmiş",
-                        kod="5i",
-                    )
-            iskontoyu_dogrula(
-                kalem["birim_fiyat"],
-                kalem.get("iskonto_turu", IskontoTuru.ORAN),
-                kalem.get("iskonto_degeri", Decimal("0")),
-            )
-            fatura_kalemleri.append(
-                FaturaKalemi(
-                    kalem_no=kalem_no,
-                    siparis_kalem_no=kalem["siparis_kalem_no"],
-                    miktar=kalem["miktar"],
-                    birim_fiyat=kalem["birim_fiyat"],
-                    mal_kabul_dagitimi=[],
-                    iskonto_turu=IskontoTuru(
-                        kalem.get("iskonto_turu", IskontoTuru.ORAN)
-                    ),
-                    iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
-                )
-            )
-            kalem_no += KALEM_NO_ARTISI
-
-        if not fatura_kalemleri:
-            raise GecersizGirisError(
-                "Faturada en az bir kalem olmalı",
-                kod="5h",
-            )
+        fatura_kalemleri = self._fatura_kalemlerini_kur(siparis, kalemler)
 
         fatura_no = self._numara_ver(ONEKLER["fatura"])
         fatura = Fatura(
@@ -2105,14 +2281,9 @@ class SatinAlmaServisi:
                 kod="15b",
             )
 
-        karar_toplami = Decimal("0")
-        for onceki in self.karantina_kararlari:
-            if (
-                onceki.mal_kabul_no == mal_kabul_no
-                and onceki.mal_kabul_kalem_no == mal_kabul_kalem_no
-            ):
-                karar_toplami += onceki.miktar
-        kalan = bulunan_kalem.karantina_miktari() - karar_toplami
+        kalan = bulunan_kalem.karantina_miktari() - self._karantina_karar_toplami(
+            mal_kabul_no, mal_kabul_kalem_no
+        )
         if kalan == 0:
             raise IslemYapilamazError(
                 f"{mal_kabul_no} kalem {mal_kabul_kalem_no}: karar bekleyen "
@@ -2181,6 +2352,67 @@ class SatinAlmaServisi:
         fatura = self.fatura_bul(fatura_no)
         return fatura.genel_toplam() - self._faturaya_odenen(fatura_no)
 
+    def _odeme_kalemini_dogrula(
+        self,
+        tedarikci_kodu: str,
+        kalem: KalemGirdisi,
+        gorulen_faturalar: list[str],
+    ) -> str:
+        """Ödeme kalemini kontrol eder, fatura numarasını döndürür.
+
+        Returns:
+            Kalemin fatura numarası; çağıran görülen faturalara ekler.
+
+        Raises:
+            KayitBulunamadiError: Fatura yoksa (23a).
+            GecersizGirisError: Tutar Decimal değilse, ≤ 0 ise, kalan borcu
+                aşıyorsa ya da aynı fatura iki kalemde varsa (23e, O4).
+            IslemYapilamazError: Fatura iptal edilmişse ya da ONAYLANDI /
+                SERBEST değilse (23c, O1); başka tedarikçininse (23d, O2).
+        """
+        fatura_no: str = kalem["fatura_no"]
+        tutar = kalem["tutar"]
+        if not isinstance(tutar, Decimal):
+            raise GecersizGirisError(
+                f"{fatura_no}: tutar sayı olmalı",
+                kod="23e",
+            )
+        if tutar <= 0:
+            raise GecersizGirisError(
+                f"{fatura_no}: tutar 0'dan büyük olmalı",
+                kod="23e",
+            )
+        if fatura_no in gorulen_faturalar:
+            raise GecersizGirisError(
+                f"{fatura_no}: aynı fatura ödemede iki kez girilmiş",
+                kod="23e",
+            )
+        fatura = self._kayit_bul(self.faturalar, fatura_no, kod="23a")
+        if fatura.iptal_bilgisi.iptal_edildi or fatura.durum not in (
+            FaturaDurumu.ONAYLANDI,
+            FaturaDurumu.SERBEST,
+        ):
+            raise IslemYapilamazError(
+                f"{fatura_no}: sadece iptal edilmemiş ONAYLANDI ya da "
+                f"SERBEST fatura ödenir (şu an {fatura.durum})",
+                kod="23c",
+            )
+        fatura_tedarikcisi = self._kayit_bul(
+            self.siparisler, fatura.siparis_no, kod="26c"
+        ).tedarikci_kodu
+        if fatura_tedarikcisi != tedarikci_kodu:
+            raise IslemYapilamazError(
+                f"{fatura_no}: fatura başka tedarikçinin ({fatura_tedarikcisi})",
+                kod="23d",
+            )
+        kalan_borc = self.fatura_kalan_borc(fatura_no)
+        if tutar > kalan_borc:
+            raise GecersizGirisError(
+                f"{fatura_no}: tutar ({tutar}) kalan borcu ({kalan_borc}) aşıyor",
+                kod="23e",
+            )
+        return fatura_no
+
     def odeme_kaydet(
         self,
         tedarikci_kodu: str,
@@ -2226,50 +2458,11 @@ class SatinAlmaServisi:
                 kod="23b",
             )
 
-        gorulen_faturalar = []
+        gorulen_faturalar: list[str] = []
         for kalem in kalemler:
-            fatura_no = kalem["fatura_no"]
-            tutar = kalem["tutar"]
-            if not isinstance(tutar, Decimal):
-                raise GecersizGirisError(
-                    f"{fatura_no}: tutar sayı olmalı",
-                    kod="23e",
-                )
-            if tutar <= 0:
-                raise GecersizGirisError(
-                    f"{fatura_no}: tutar 0'dan büyük olmalı",
-                    kod="23e",
-                )
-            if fatura_no in gorulen_faturalar:
-                raise GecersizGirisError(
-                    f"{fatura_no}: aynı fatura ödemede iki kez girilmiş",
-                    kod="23e",
-                )
-            fatura = self._kayit_bul(self.faturalar, fatura_no, kod="23a")
-            if fatura.iptal_bilgisi.iptal_edildi or fatura.durum not in (
-                FaturaDurumu.ONAYLANDI,
-                FaturaDurumu.SERBEST,
-            ):
-                raise IslemYapilamazError(
-                    f"{fatura_no}: sadece iptal edilmemiş ONAYLANDI ya da "
-                    f"SERBEST fatura ödenir (şu an {fatura.durum})",
-                    kod="23c",
-                )
-            fatura_tedarikcisi = self._kayit_bul(
-                self.siparisler, fatura.siparis_no, kod="26c"
-            ).tedarikci_kodu
-            if fatura_tedarikcisi != tedarikci_kodu:
-                raise IslemYapilamazError(
-                    f"{fatura_no}: fatura başka tedarikçinin ({fatura_tedarikcisi})",
-                    kod="23d",
-                )
-            kalan_borc = self.fatura_kalan_borc(fatura_no)
-            if tutar > kalan_borc:
-                raise GecersizGirisError(
-                    f"{fatura_no}: tutar ({tutar}) kalan borcu ({kalan_borc}) aşıyor",
-                    kod="23e",
-                )
-            gorulen_faturalar.append(fatura_no)
+            gorulen_faturalar.append(
+                self._odeme_kalemini_dogrula(tedarikci_kodu, kalem, gorulen_faturalar)
+            )
 
         if tarih is None:
             tarih = date.today().isoformat()
@@ -2434,6 +2627,52 @@ class SatinAlmaServisi:
                 blokeler.append(fatura)
         return blokeler
 
+    def _karantina_karar_toplami(self, mal_kabul_no: str, kalem_no: int) -> Decimal:
+        """Bir mal kabul kalemi için verilmiş karantina kararlarının toplamı.
+
+        Returns:
+            Karar miktarlarının toplamı; karar yoksa 0.
+        """
+        karar_toplami = Decimal("0")
+        for karar in self.karantina_kararlari:
+            if (
+                karar.mal_kabul_no == mal_kabul_no
+                and karar.mal_kabul_kalem_no == kalem_no
+            ):
+                karar_toplami += karar.miktar
+        return karar_toplami
+
+    def _karantina_kalanlari(
+        self, mal_kabul_no: str, kalem: MalKabulKalemi
+    ) -> list[NedenliMiktar]:
+        """Kalemin karar bekleyen karantina miktarlarını nedene göre bulur.
+
+        Karar toplamı önce IADE_BEKLIYOR'dan, sonra diğer nedenlerden
+        düşülür (C7 sıra kuralı).
+
+        Returns:
+            Kalanı > 0 olan NedenliMiktar listesi; hepsine karar verildiyse boş.
+        """
+        karar_toplami = self._karantina_karar_toplami(mal_kabul_no, kalem.kalem_no)
+        sirali = []
+        for karantina in kalem.karantinalar:
+            if karantina.neden == KarantinaNedeni.IADE_BEKLIYOR:
+                sirali.append(karantina)
+        for karantina in kalem.karantinalar:
+            if karantina.neden != KarantinaNedeni.IADE_BEKLIYOR:
+                sirali.append(karantina)
+        kalanlar = []
+        for karantina in sirali:
+            dusulen = min(karantina.miktar, karar_toplami)
+            karar_toplami -= dusulen
+            if karantina.miktar - dusulen > 0:
+                kalanlar.append(
+                    NedenliMiktar(
+                        neden=karantina.neden, miktar=karantina.miktar - dusulen
+                    )
+                )
+        return kalanlar
+
     def karantinadakileri_listele(self) -> list[KarantinaSatiri]:
         """Karar bekleyen karantinadaki mal, nedene göre (ilke 10, E118).
 
@@ -2451,30 +2690,7 @@ class SatinAlmaServisi:
             for kalem in mal_kabul.mal_kabul_kalemleri:
                 if not kalem.karantinalar:
                     continue
-                karar_toplami = Decimal("0")
-                for karar in self.karantina_kararlari:
-                    if (
-                        karar.mal_kabul_no == mal_kabul.mal_kabul_no
-                        and karar.mal_kabul_kalem_no == kalem.kalem_no
-                    ):
-                        karar_toplami += karar.miktar
-                sirali = []
-                for karantina in kalem.karantinalar:
-                    if karantina.neden == KarantinaNedeni.IADE_BEKLIYOR:
-                        sirali.append(karantina)
-                for karantina in kalem.karantinalar:
-                    if karantina.neden != KarantinaNedeni.IADE_BEKLIYOR:
-                        sirali.append(karantina)
-                kalanlar = []
-                for karantina in sirali:
-                    dusulen = min(karantina.miktar, karar_toplami)
-                    karar_toplami -= dusulen
-                    if karantina.miktar - dusulen > 0:
-                        kalanlar.append(
-                            NedenliMiktar(
-                                neden=karantina.neden, miktar=karantina.miktar - dusulen
-                            )
-                        )
+                kalanlar = self._karantina_kalanlari(mal_kabul.mal_kabul_no, kalem)
                 if kalanlar:
                     satirlar.append(
                         KarantinaSatiri(

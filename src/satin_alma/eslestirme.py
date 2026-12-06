@@ -401,6 +401,76 @@ class KovaSonucu:
     belirleyici_sinir: str | None
 
 
+def _tolerans_izni(
+    siparis_miktari: Decimal,
+    tolerans: ToleransKopyasi,
+    miktar_tavani: Decimal | None,
+    birim: str,
+    net_birim_fiyat: Decimal,
+) -> tuple[Decimal, SinirTuru | None]:
+    """Otomatik kabul edilen fazlanın üst sınırını (izin) bulur.
+
+    İzin, yüzde, TL ve miktar tavanının en küçüğüdür; hepsi boşsa 0
+    (E111). "adet" biriminde aşağı yuvarlanır.
+
+    Returns:
+        (izin, belirleyici sınır türü); sınır yoksa tür None.
+    """
+    if tolerans.fazla_teslimat_yuzde is None:
+        yuzde_izni = None
+    else:
+        yuzde_izni = tolerans.fazla_teslimat_yuzde / 100 * siparis_miktari
+    if tolerans.fazla_teslimat_tl is None:
+        tl_izni = None
+    else:
+        tl_izni = tolerans.fazla_teslimat_tl / net_birim_fiyat
+    izin, sinir = en_kucuk_siniri_bul(
+        {
+            SinirTuru.YUZDE: yuzde_izni,
+            SinirTuru.TL_TAVANI: tl_izni,
+            SinirTuru.MIKTAR_TAVANI: miktar_tavani,
+        }
+    )
+    if izin is None:
+        izin = Decimal("0")
+    if birim == "adet":
+        izin = izin.quantize(Decimal("1"), rounding=ROUND_DOWN)
+    return izin, sinir
+
+
+def _asiri_sinir(
+    siparis_miktari: Decimal,
+    tolerans: ToleransKopyasi,
+    birim: str,
+    net_birim_fiyat: Decimal,
+    izin: Decimal,
+) -> Decimal | None:
+    """Karantinaya alınabilecek en büyük fazlayı (aşırı sınır) bulur.
+
+    Yüzde ve TL sınırının küçüğüdür; "adet" biriminde aşağı yuvarlanır,
+    izinden küçükse izin alınır (E111).
+
+    Returns:
+        Aşırı sınır; iki sınır da boşsa None (aşırı sınıra bakılmaz).
+    """
+    if tolerans.asiri_sinir_yuzde is None:
+        yuzde_siniri = None
+    else:
+        yuzde_siniri = tolerans.asiri_sinir_yuzde / 100 * siparis_miktari
+    if tolerans.asiri_sinir_tl is None:
+        tl_siniri = None
+    else:
+        tl_siniri = tolerans.asiri_sinir_tl / net_birim_fiyat
+    asiri_sinir, _ = en_kucuk_siniri_bul(
+        {SinirTuru.YUZDE: yuzde_siniri, SinirTuru.TL_TAVANI: tl_siniri}
+    )
+    if asiri_sinir is not None:
+        if birim == "adet":
+            asiri_sinir = asiri_sinir.quantize(Decimal("1"), rounding=ROUND_DOWN)
+        asiri_sinir = max(asiri_sinir, izin)
+    return asiri_sinir
+
+
 def kovalara_ayir(
     siparis_miktari: Decimal,
     gelen_miktar: Decimal,
@@ -446,42 +516,12 @@ def kovalara_ayir(
         )
 
     # Tolerans izni: otomatik kabul edilen fazla
-    if tolerans.fazla_teslimat_yuzde is None:
-        yuzde_izni = None
-    else:
-        yuzde_izni = tolerans.fazla_teslimat_yuzde / 100 * siparis_miktari
-    if tolerans.fazla_teslimat_tl is None:
-        tl_izni = None
-    else:
-        tl_izni = tolerans.fazla_teslimat_tl / net_birim_fiyat
-    izin, sinir = en_kucuk_siniri_bul(
-        {
-            SinirTuru.YUZDE: yuzde_izni,
-            SinirTuru.TL_TAVANI: tl_izni,
-            SinirTuru.MIKTAR_TAVANI: miktar_tavani,
-        }
+    izin, sinir = _tolerans_izni(
+        siparis_miktari, tolerans, miktar_tavani, birim, net_birim_fiyat
     )
-    if izin is None:
-        izin = Decimal("0")
-    if birim == "adet":
-        izin = izin.quantize(Decimal("1"), rounding=ROUND_DOWN)
 
     # Aşırı sınır: karantinaya alınabilecek en büyük fazla
-    if tolerans.asiri_sinir_yuzde is None:
-        yuzde_siniri = None
-    else:
-        yuzde_siniri = tolerans.asiri_sinir_yuzde / 100 * siparis_miktari
-    if tolerans.asiri_sinir_tl is None:
-        tl_siniri = None
-    else:
-        tl_siniri = tolerans.asiri_sinir_tl / net_birim_fiyat
-    asiri_sinir, _ = en_kucuk_siniri_bul(
-        {SinirTuru.YUZDE: yuzde_siniri, SinirTuru.TL_TAVANI: tl_siniri}
-    )
-    if asiri_sinir is not None:
-        if birim == "adet":
-            asiri_sinir = asiri_sinir.quantize(Decimal("1"), rounding=ROUND_DOWN)
-        asiri_sinir = max(asiri_sinir, izin)
+    asiri_sinir = _asiri_sinir(siparis_miktari, tolerans, birim, net_birim_fiyat, izin)
 
     # Üç kova
     fazla = gelen_miktar - siparis_miktari

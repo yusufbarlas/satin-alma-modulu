@@ -1189,6 +1189,37 @@ MENU_SECENEKLERI = [
 ]
 
 
+def menuyu_yazdir() -> None:
+    """Ana menüyü ayraç, grup başlıkları ve numaralarla ekrana yazar.
+
+    Numarası None olan satır grup başlığıdır (seçilemez); en altta
+    " 0 - Çıkış" durur.
+    """
+    print()
+    print(MENU_AYRACI)
+    for numara, baslik, _ in MENU_SECENEKLERI:
+        if numara is None:
+            print(f"— {baslik} —")
+        else:
+            print(f"{numara:>2} - {baslik}")
+    print(" 0 - Çıkış")
+
+
+def menu_fonksiyonu_bul(
+    secim: str,
+) -> Callable[[SatinAlmaServisi], object] | None:
+    """Seçilen numaranın menü fonksiyonunu bulur.
+
+    Returns:
+        Menü fonksiyonu; numara yoksa ya da grup başlığıysa None.
+    """
+    secilen = None
+    for numara, _, menu_fonksiyonu in MENU_SECENEKLERI:
+        if numara == secim:
+            secilen = menu_fonksiyonu
+    return secilen
+
+
 def menuyu_baslat() -> None:
     """Programı açar ve ana menüyü "0" seçilene kadar döndürür.
 
@@ -1209,24 +1240,14 @@ def menuyu_baslat() -> None:
         return
 
     while True:
-        print()
-        print(MENU_AYRACI)
-        for numara, baslik, _ in MENU_SECENEKLERI:
-            if numara is None:
-                print(f"— {baslik} —")
-            else:
-                print(f"{numara:>2} - {baslik}")
-        print(" 0 - Çıkış")
+        menuyu_yazdir()
         secim = input("Seçiminiz: ").strip()
 
         if secim == "0":
             print("Çıkış yapılıyor...")
             return
 
-        secilen = None
-        for numara, _, menu_fonksiyonu in MENU_SECENEKLERI:
-            if numara == secim:
-                secilen = menu_fonksiyonu
+        secilen = menu_fonksiyonu_bul(secim)
         if secilen is None:
             hata_yaz("Geçersiz seçim.")
             continue
