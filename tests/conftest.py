@@ -1,0 +1,248 @@
+"""Testlerin ortak fixture'ları (E144).
+
+pytest bu dosyayı kendiliğinden bulur; buradaki fixture'lar bütün test
+dosyalarında parametre adıyla kullanılır, import edilmez.
+"""
+
+from collections.abc import Callable
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from satin_alma.depolama import bos_veri_olustur, kaydet
+from satin_alma.modeller import Fatura, Talep, ToleransKopyasi
+from satin_alma.servis import SatinAlmaServisi
+
+
+def baslangic_verisini_kur(dosya_yolu: Path) -> SatinAlmaServisi:
+    """Senaryolar için temiz başlangıç verisini kurar ve servisi döndürür.
+
+    Verilen dosya boş veriyle temizlenir, o dosyayla yeni servis açılır,
+    ortak test verisi (D madde 8) servis metotlarıyla kurulur: 2 tedarikçi,
+    5 onaylı sipariş. Toleranslar ayarlar.py'den değil, varsayılan test
+    ayarlarından gelir (E47, E55); tarih sabit "2026-11-02" (E53). Her
+    test ilk iş bunu kendi tmp_path yoluyla çağırır (E49, E88, E119).
+
+    Args:
+        dosya_yolu: Verinin yazılacağı dosya; testte tmp_path / "veri.json".
+
+    Returns:
+        SatinAlmaServisi: TED-0001, TED-0002 ve SAS-0001 … SAS-0005
+        (ONAYLANDI) kurulu servis.
+    """
+    bos_veri = bos_veri_olustur()
+    kaydet(bos_veri, dosya_yolu)
+    servis = SatinAlmaServisi(dosya_yolu)
+    servis.tedarikci_ekle(tedarikci_adi="ABC Kırtasiye")
+    servis.tedarikci_ekle(tedarikci_adi="XYZ Bilişim")
+    sarf_tolerans = ToleransKopyasi(
+        fazla_teslimat_yuzde=Decimal("10"),
+        fazla_teslimat_tl=Decimal("500"),
+        asiri_sinir_yuzde=Decimal("30"),
+        asiri_sinir_tl=Decimal("2000"),
+        fiyat_ust_yuzde=Decimal("2"),
+        fiyat_ust_tl=Decimal("100"),
+        fiyat_alt_yuzde=Decimal("2"),
+        fiyat_alt_tl=Decimal("100"),
+        kucuk_fark_esigi=Decimal("10"),
+    )
+    stratejik_tolerans = ToleransKopyasi(
+        fazla_teslimat_yuzde=Decimal("2"),
+        fazla_teslimat_tl=Decimal("1000"),
+        asiri_sinir_yuzde=Decimal("5"),
+        asiri_sinir_tl=Decimal("5000"),
+        fiyat_ust_yuzde=Decimal("1"),
+        fiyat_ust_tl=Decimal("50"),
+        fiyat_alt_yuzde=Decimal("1"),
+        fiyat_alt_tl=Decimal("50"),
+        kucuk_fark_esigi=Decimal("10"),
+    )
+    test_tarihi = "2026-11-02"
+
+    siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "A4 kağıt",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("100"),
+                "kategori": "SARF",
+            },
+            {
+                "malzeme_adi": "Toner",
+                "miktar": Decimal("4"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("250"),
+                "kategori": "SARF",
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
+    servis.siparis_onayla(siparis.siparis_no)
+
+    siparis = servis.siparis_ac(
+        "TED-0001",
+        [
+            {
+                "malzeme_adi": "Un",
+                "miktar": Decimal("100"),
+                "birim": "kg",
+                "birim_fiyat": Decimal("20"),
+                "kategori": "SARF",
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
+    servis.siparis_onayla(siparis.siparis_no)
+
+    siparis = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "malzeme_adi": "Dizüstü bilgisayar",
+                "miktar": Decimal("5"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("10000"),
+                "kategori": "STRATEJIK",
+            },
+        ],
+        tolerans=stratejik_tolerans,
+        tarih=test_tarihi,
+    )
+    servis.siparis_onayla(siparis.siparis_no)
+
+    siparis = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "malzeme_adi": "Kurşun kalem",
+                "miktar": Decimal("1000"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("0.50"),
+                "kategori": "SARF",
+                "iskonto_turu": "ORAN",
+                "iskonto_degeri": Decimal("10"),
+                "miktar_tavani": Decimal("50"),
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
+    servis.siparis_onayla(siparis.siparis_no)
+
+    siparis = servis.siparis_ac(
+        "TED-0002",
+        [
+            {
+                "malzeme_adi": "Dosya",
+                "miktar": Decimal("3"),
+                "birim": "adet",
+                "birim_fiyat": Decimal("33.33"),
+                "kategori": "SARF",
+                "iskonto_turu": "ORAN",
+                "iskonto_degeri": Decimal("7"),
+            },
+        ],
+        tolerans=sarf_tolerans,
+        tarih=test_tarihi,
+    )
+    servis.siparis_onayla(siparis.siparis_no)
+
+    return servis
+
+
+def _onayli_talep_kur(servis: SatinAlmaServisi, test_tarihi: str) -> Talep:
+    """İki kalemli talebi (TLP-0001) açar, onaylar ve döndürür.
+
+    Kalem 10: 10 adet Defter (SARF, tahmini 12); kalem 20: 2 adet Toner
+    (SARF, tahmini fiyat yok).
+    """
+    talep = servis.talep_ac(
+        "Muhasebe",
+        [
+            {
+                "malzeme_adi": "Defter",
+                "miktar": Decimal("10"),
+                "birim": "adet",
+                "kategori": "SARF",
+                "tahmini_birim_fiyat": Decimal("12"),
+            },
+            {
+                "malzeme_adi": "Toner",
+                "miktar": Decimal("2"),
+                "birim": "adet",
+                "kategori": "SARF",
+            },
+        ],
+        tarih=test_tarihi,
+    )
+    servis.talep_onayla(talep.talep_no, tarih=test_tarihi)
+    return talep
+
+
+def _sas1_faturasi_kur(
+    servis: SatinAlmaServisi, test_tarihi: str, k10_fiyati: Decimal = Decimal("100")
+) -> Fatura:
+    """SAS-0001'e tam mal kabul ve fatura (A1 kalıbı) kaydeder, faturayı döndürür.
+
+    k10_fiyati 100 ise fatura ONAYLANDI ve toplam 2000; 103 ise BLOKE (A2).
+    """
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=test_tarihi,
+    )
+    return servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1001",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": k10_fiyati,
+            },
+            {
+                "siparis_kalem_no": 20,
+                "miktar": Decimal("4"),
+                "birim_fiyat": Decimal("250"),
+            },
+        ],
+        tarih=test_tarihi,
+    )
+
+
+@pytest.fixture
+def veri_dosyasi(tmp_path: Path) -> Path:
+    """Testin geçici klasöründeki veri dosyasının yolu."""
+    return tmp_path / "veri.json"
+
+
+@pytest.fixture
+def servis(veri_dosyasi: Path) -> SatinAlmaServisi:
+    """Başlangıç verisi kurulmuş servis (eski baslangic_verisini_kur)."""
+    return baslangic_verisini_kur(veri_dosyasi)
+
+
+@pytest.fixture
+def servis_kur() -> Callable[[Path], SatinAlmaServisi]:
+    """Başka bir dosyaya ikinci bir başlangıç verisi kurmak için fabrika."""
+    return baslangic_verisini_kur
+
+
+@pytest.fixture
+def onayli_talep_kur() -> Callable[..., Talep]:
+    """İki kalemli onaylı talep (TLP-0001) kuran yardımcıyı verir."""
+    return _onayli_talep_kur
+
+
+@pytest.fixture
+def sas1_faturasi_kur() -> Callable[..., Fatura]:
+    """SAS-0001'e mal kabul + fatura kuran yardımcıyı verir."""
+    return _sas1_faturasi_kur

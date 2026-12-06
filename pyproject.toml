@@ -40,7 +40,25 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["test_ana", "test_senaryolar"]
+module = [
+    "conftest",
+    "test_ana",
+    "test_depolama",
+    "test_dogrulama",
+    "test_eslestirme",
+    "test_iptaller",
+    "test_listeler",
+    "test_mal_kabul",
+    "test_odeme",
+    "test_olaylar",
+    "test_talep_teklif_siparis",
+]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_untyped_calls = false
+
+[tool.coverage.run]
+source = ["satin_alma"]
+
+[tool.coverage.report]
+show_missing = true
