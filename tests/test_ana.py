@@ -10,8 +10,8 @@ belgelerin kayıt tarihi bugündür. Çalıştırma: proje klasöründe `pytest 
 import builtins
 from decimal import Decimal
 
-import ana
-from servis import SatinAlmaServisi
+from satin_alma import ana
+from satin_alma.servis import SatinAlmaServisi
 
 
 class GirdiBitti(Exception):
@@ -52,14 +52,26 @@ def menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler):
 
 
 # Sık kullanılan cevap dizileri (menü seçeneği + soruların cevapları)
-TED = ["6", "ABC Kırtasiye", ""]          # 6 Tedarikçi ekle → TED-0001
-TED2 = ["6", "XYZ Ltd", ""]               # 6 Tedarikçi ekle → TED-0002
-TALEP = ["1", "Muhasebe", "Defter", "10", "adet", "SARF", "12,5", ""]  # 1 Talep aç → TLP-0001
-TALEP_ONAY = ["2", "TLP-0001"]            # 2 Talep onayla
+TED = ["6", "ABC Kırtasiye", ""]  # 6 Tedarikçi ekle → TED-0001
+TED2 = ["6", "XYZ Ltd", ""]  # 6 Tedarikçi ekle → TED-0002
+TALEP = [
+    "1",
+    "Muhasebe",
+    "Defter",
+    "10",
+    "adet",
+    "SARF",
+    "12,5",
+    "",
+]  # 1 Talep aç → TLP-0001
+TALEP_ONAY = ["2", "TLP-0001"]  # 2 Talep onayla
 
 
 def test_menu_basliklari_ve_cikis(tmp_path, monkeypatch, capsys):
-    """Menü grup başlıklarını ve 26 seçeneği yazar; geçersiz seçimde uyarır, 0 ile çıkar."""
+    """Menü grup başlıklarını ve 26 seçeneği yazar.
+
+    Geçersiz seçimde uyarır, 0 ile çıkar.
+    """
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, ["99", "0"])
     assert "— Talep ve teklif —" in cikti
     assert "26 - Talep iptal" in cikti
@@ -67,11 +79,21 @@ def test_menu_basliklari_ve_cikis(tmp_path, monkeypatch, capsys):
     assert "Çıkış yapılıyor..." in cikti
 
 
-def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(tmp_path, monkeypatch, capsys):
-    """Uçtan uca menüden: talep → iki teklif (biri reddedilir) → tekliften sipariş → mal kabul → fatura → kısmi + kalan ödeme (J6 kalıbı)."""
+def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(
+    tmp_path, monkeypatch, capsys
+):
+    """Uçtan uca menüden talepten ödemeye (J6 kalıbı).
+
+    Talep → iki teklif (biri reddedilir) → tekliften sipariş → mal kabul
+    → fatura → kısmi + kalan ödeme.
+    """
     girdiler = (
-        TED + TED2 + TALEP + TALEP_ONAY
-        # 4 teklif kaydet: TED-0001, teklif no, talep TLP-0001, miktar 10, fiyat 100, iskonto yok, ek kalem yok
+        TED
+        + TED2
+        + TALEP
+        + TALEP_ONAY
+        # 4 teklif kaydet: TED-0001, teklif no, talep TLP-0001, miktar 10,
+        # fiyat 100, iskonto yok, ek kalem yok
         + ["4", "TED-0001", "T-55", "TLP-0001", "10", "100", "", ""]
         # 4 ikinci tedarikçi teklifi, pahalı
         + ["4", "TED-0002", "", "TLP-0001", "10", "120", "", ""]
@@ -97,7 +119,9 @@ def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(tmp_path, monkeypatch,
     assert "Talep açıldı: TLP-0001" in cikti
     assert "Teklif kaydedildi: TKL-0001 · ACIK · toplam 1000.00" in cikti
     assert "Teklif reddedildi: TKL-0002" in cikti
-    assert "Sipariş açıldı: SAS-0001 · TASLAK · toplam 1000.00 · teklif TKL-0001" in cikti
+    assert (
+        "Sipariş açıldı: SAS-0001 · TASLAK · toplam 1000.00 · teklif TKL-0001" in cikti
+    )
     assert "Fatura kaydedildi: FTR-0001 · ONAYLANDI" in cikti
     assert "FTR-0001 · TED-0001 · toplam 1000.00 · kalan 1000.00" in cikti
     assert "FTR-0001: ödenen 400 · kalan 600.00" in cikti
@@ -105,17 +129,41 @@ def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(tmp_path, monkeypatch,
     assert cikti.rstrip().endswith("Çıkış yapılıyor...")
     assert "Ödeme bekleyen fatura yok." in cikti
     k = servis.siparis_bul("SAS-0001").siparis_kalemleri[0]
-    assert (k.malzeme_adi, k.talep_no, k.teklif_no) == ("Defter", "TLP-0001", "TKL-0001")
+    assert (k.malzeme_adi, k.talep_no, k.teklif_no) == (
+        "Defter",
+        "TLP-0001",
+        "TKL-0001",
+    )
     assert servis.fatura_kalan_borc("FTR-0001") == 0
 
 
 def test_menu_siparis_talepten_ve_ek_kalem(tmp_path, monkeypatch, capsys):
     """Sipariş ekranı: talepten kalem (iskontolu) + talepte olmayan ek kalem."""
-    girdiler = (TED + TALEP + TALEP_ONAY
-        # 7 sipariş: tedarikçi, talep, miktar 6, fiyat 12, iskonto ORAN 5; ek kalem Kalem
-        + ["7", "TED-0001", "TLP-0001", "6", "12", "ORAN", "5",
-           "Kalem", "3", "adet", "2", "SARF", "", "", ""]
-        + ["0"])
+    girdiler = (
+        TED
+        + TALEP
+        + TALEP_ONAY
+        # 7 sipariş: tedarikçi, talep, miktar 6, fiyat 12, iskonto ORAN 5;
+        # ek kalem Kalem
+        + [
+            "7",
+            "TED-0001",
+            "TLP-0001",
+            "6",
+            "12",
+            "ORAN",
+            "5",
+            "Kalem",
+            "3",
+            "adet",
+            "2",
+            "SARF",
+            "",
+            "",
+            "",
+        ]
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     sp = servis.siparis_bul("SAS-0001")
     assert [k.malzeme_adi for k in sp.siparis_kalemleri] == ["Defter", "Kalem"]
@@ -124,11 +172,30 @@ def test_menu_siparis_talepten_ve_ek_kalem(tmp_path, monkeypatch, capsys):
 
 
 def test_menu_hata_yollari(tmp_path, monkeypatch, capsys):
-    """Hata yolları: 17a alan tekrar sorulur, 18a numara tekrar sorulur; 20d, 20g, 20c, 22a, 18b ana menüye döner."""
-    girdiler = (TED
+    """Hata yolları: 17a alan ve 18a numara tekrar sorulur.
+
+    20d, 20g, 20c, 22a, 18b ana menüye döner.
+    """
+    girdiler = (
+        TED
         # talep: önce boş talep eden (17a) → tekrar sorulur
-        + ["1", " ", "Defter", "10", "adet", "SARF", "", "",
-           "Muhasebe", "Defter", "10", "adet", "SARF", "", ""]
+        + [
+            "1",
+            " ",
+            "Defter",
+            "10",
+            "adet",
+            "SARF",
+            "",
+            "",
+            "Muhasebe",
+            "Defter",
+            "10",
+            "adet",
+            "SARF",
+            "",
+            "",
+        ]
         # onaysız talepten sipariş → 20d ana menüye
         + ["7", "TED-0001", "TLP-0001", "5", "12", "", ""]
         + TALEP_ONAY
@@ -146,7 +213,8 @@ def test_menu_hata_yollari(tmp_path, monkeypatch, capsys):
         + ["20"]
         # ödeme: fatura yok → mesaj ve dönüş
         + ["16", "TED-0001"]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "Talep eden boş olamaz" in cikti
     assert "sadece iptal edilmemiş ONAYLANDI talebe bağlanılır" in cikti
@@ -161,14 +229,33 @@ def test_menu_hata_yollari(tmp_path, monkeypatch, capsys):
 
 
 def test_menu_odeme_hatalari_ve_iptaller(tmp_path, monkeypatch, capsys):
-    """Ödeme: 23e tutar tekrar sorulur; 9c, 12a, 24b ve zincir tersten iptaller (ödeme → fatura → mal kabul → sipariş)."""
-    girdiler = (TED + TED2
+    """Ödeme hataları ve zincir tersten iptaller.
+
+    23e tutar tekrar sorulur; 9c, 12a, 24b; iptal sırası ödeme → fatura
+    → mal kabul → sipariş.
+    """
+    girdiler = (
+        TED
+        + TED2
         + ["7", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
         + ["9", "SAS-0001", "10", "SAS-0001", "", "10", ""]
         + ["11", "SAS-0001", "F-1", "10", "100", ""]
-        # ödeme: kalan borcu aşan tutar (23e) → tekrar; yanlış yöntem yok (seçenek); sonra doğru 300
-        + ["16", "TED-0001", "FTR-0001", "2000", "", "1", "",
-                             "FTR-0001", "300", "", "1", ""]
+        # ödeme: kalan borcu aşan tutar (23e) → tekrar; yanlış yöntem yok
+        # (seçenek); sonra doğru 300
+        + [
+            "16",
+            "TED-0001",
+            "FTR-0001",
+            "2000",
+            "",
+            "1",
+            "",
+            "FTR-0001",
+            "300",
+            "",
+            "1",
+            "",
+        ]
         # başka tedarikçi adına ödeme → o tedarikçinin bekleyeni yok
         + ["16", "TED-0002"]
         # faturayı iptal etmeye çalış → 9c
@@ -181,7 +268,8 @@ def test_menu_odeme_hatalari_ve_iptaller(tmp_path, monkeypatch, capsys):
         + ["22", "FTR-0001", "1", ""]
         + ["23", "MKB-0001", "1", ""]
         + ["24", "SAS-0001", "1", ""]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "kalan borcu (1000.00) aşıyor" in cikti
     assert "Ödeme kaydedildi: ODM-0001" in cikti
@@ -196,11 +284,31 @@ def test_menu_odeme_hatalari_ve_iptaller(tmp_path, monkeypatch, capsys):
 
 
 def test_menu_teklif_iptal_ve_talep_iptal_ve_hatalar(tmp_path, monkeypatch, capsys):
-    """Teklif: 19a tedarikçi tekrar sorulur; 22b, 21b, 20b, 22c ana menüye döner; sonra zincir tersten iptal edilir."""
-    girdiler = (TED + TALEP + TALEP_ONAY
+    """Teklif hataları, sonra zincir tersten teklif ve talep iptali.
+
+    19a tedarikçi tekrar sorulur; 22b, 21b, 20b, 22c ana menüye döner.
+    """
+    girdiler = (
+        TED
+        + TALEP
+        + TALEP_ONAY
         # teklif: önce yanlış tedarikçi (19a) → tedarikçi ve kalemler tekrar
-        + ["4", "TED-9", "", "TLP-0001", "10", "50", "", "",
-                "TED-0001", "TLP-0001", "10", "50", "", ""]
+        + [
+            "4",
+            "TED-9",
+            "",
+            "TLP-0001",
+            "10",
+            "50",
+            "",
+            "",
+            "TED-0001",
+            "TLP-0001",
+            "10",
+            "50",
+            "",
+            "",
+        ]
         # talepsiz teklif, iki kalem aynı talepten değil: bağsız, iskonto TUTAR 1
         + ["4", "TED-0001", "", "", "Kalem", "3", "adet", "2", "SARF", "TUTAR", "1", ""]
         + ["8", "TKL-0001"]
@@ -216,7 +324,8 @@ def test_menu_teklif_iptal_ve_talep_iptal_ve_hatalar(tmp_path, monkeypatch, caps
         + ["24", "SAS-0001", "1", ""]
         + ["25", "TKL-0001", "1", ""]
         + ["26", "TLP-0001", "3", ""]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "Hata: Tedarikçi bulunamadı: TED-9" in cikti
     assert "Teklif kaydedildi: TKL-0001" in cikti
@@ -230,8 +339,13 @@ def test_menu_teklif_iptal_ve_talep_iptal_ve_hatalar(tmp_path, monkeypatch, caps
 
 
 def test_menu_talep_reddet(tmp_path, monkeypatch, capsys):
-    """Talep reddi: DIGER notsuz (7c) gerekçe tekrar sorulur; reddedilen talep yeniden reddedilmez (18b)."""
-    girdiler = (TALEP + ["3", "TLP-0001", "4", "", "1", ""] + ["3", "TLP-0001", "1", ""] + ["0"])
+    """Talep reddi: DIGER notsuz (7c) gerekçe tekrar sorulur.
+
+    Reddedilen talep yeniden reddedilmez (18b).
+    """
+    girdiler = (
+        TALEP + ["3", "TLP-0001", "4", "", "1", ""] + ["3", "TLP-0001", "1", ""] + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "DIGER seçildiğinde açıklama notu zorunlu" in cikti
     assert "Talep reddedildi: TLP-0001" in cikti
@@ -240,17 +354,23 @@ def test_menu_talep_reddet(tmp_path, monkeypatch, capsys):
 
 
 def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
-    """v1a akışı yeni menü numaralarıyla çalışır: fatura önce gelir, mal kabulde eşleşir (R2), serbest bırak, karantina İADE."""
-    girdiler = (TED
+    """v1a akışı yeni menü numaralarıyla çalışır.
+
+    Fatura önce gelir, mal kabulde eşleşir (R2), serbest bırak, karantina
+    İADE.
+    """
+    girdiler = (
+        TED
         + ["7", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
         + ["9", "SAS-0001"]
-        + ["11", "SAS-0001", "F-1", "10", "120", ""]          # mal yok: bekler
+        + ["11", "SAS-0001", "F-1", "10", "120", ""]  # mal yok: bekler
         + ["17"]
-        + ["10", "SAS-0001", "H", "15", ""]                  # tır gitti, 15 geldi
+        + ["10", "SAS-0001", "H", "15", ""]  # tır gitti, 15 geldi
         + ["18", "19", "12", "FTR-0001"]
         + ["13", "FTR-0001", "1", ""]
         + ["15", "MKB-0001", "10", "1", "2", "1", ""]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "Mal kabul bekleniyor" in cikti
     assert "FTR-0001 · SAS-0001" in cikti
@@ -271,15 +391,20 @@ FATURALI_SIPARIS = (
 
 
 def test_menu_bos_enter_ile_vazgecilir(tmp_path, monkeypatch, capsys):
-    """E132 bulgu 1: numara sorusunda boş Enter ana menüye döndürür, hiçbir şey kaydedilmez."""
-    girdiler = (TED
+    """E132 bulgu 1: numara sorusunda boş Enter ana menüye döndürür.
+
+    Hiçbir şey kaydedilmez.
+    """
+    girdiler = (
+        TED
         # 22 fatura iptal: fatura yok, boş Enter → ana menü
         + ["22", ""]
         # 7 sipariş: tedarikçi sorusunda boş Enter → ana menü
         + ["7", ""]
         # 9 sipariş onayla: önce olmayan numara, sonra boş Enter
         + ["9", "SAS-0099", ""]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert cikti.count("Ana menüye dönülüyor.") == 3
     assert "Hata: Sipariş bulunamadı: SAS-0099 (vazgeçmek için boş Enter)" in cikti
@@ -288,10 +413,13 @@ def test_menu_bos_enter_ile_vazgecilir(tmp_path, monkeypatch, capsys):
 
 def test_menu_belge_numarasi_kucuk_harfle(tmp_path, monkeypatch, capsys):
     """E132 bulgu 4: belge ve tedarikçi numarası küçük harfle de bulunur."""
-    girdiler = (TED + TALEP
+    girdiler = (
+        TED
+        + TALEP
         + ["2", "tlp-0001"]
         + ["7", "ted-0001", "tlp-0001", "10", "12", "", ""]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "Talep onaylandı: TLP-0001" in cikti
     assert "Sipariş açıldı: SAS-0001" in cikti
@@ -299,11 +427,16 @@ def test_menu_belge_numarasi_kucuk_harfle(tmp_path, monkeypatch, capsys):
 
 
 def test_menu_hata_oneki_ve_tutar_bicimi(tmp_path, monkeypatch, capsys):
-    """E132 bulgu 2 ve 5: hata satırı "Hata: " ile başlar; tutar hatası doğru biçimi gösterir."""
-    girdiler = (["99"]
+    """E132 bulgu 2 ve 5: hata satırı "Hata: " ile başlar.
+
+    Tutar hatası doğru biçimi gösterir.
+    """
+    girdiler = (
+        ["99"]
         # 1 talep: miktar "120.00" geçersiz, sonra "10"
         + ["1", "Muhasebe", "Defter", "120.00", "10", "adet", "SARF", "", ""]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "Hata: Geçersiz seçim." in cikti
     assert "Hata: Geçersiz tutar: 120.00 (örnek: 120,50 ya da 1.250,50)" in cikti
@@ -311,11 +444,17 @@ def test_menu_hata_oneki_ve_tutar_bicimi(tmp_path, monkeypatch, capsys):
 
 
 def test_menu_odemede_fatura_numarasi_aninda_kontrol(tmp_path, monkeypatch, capsys):
-    """E132 bulgu 6: olmayan fatura numarası yazıldığı an reddedilir, tutar sorulmaz; ödeme kaydedilir."""
-    girdiler = (TED + FATURALI_SIPARIS
+    """E132 bulgu 6: olmayan fatura numarası yazıldığı an reddedilir.
+
+    Tutar sorulmaz; doğru numarayla ödeme kaydedilir.
+    """
+    girdiler = (
+        TED
+        + FATURALI_SIPARIS
         # 16 ödeme: "12" yok → hemen hata, aynı soru; küçük harfle doğru fatura
         + ["16", "TED-0001", "12", "ftr-0001", "400", "", "1", ""]
-        + ["0"])
+        + ["0"]
+    )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
     assert "Hata: Fatura bulunamadı: 12" in cikti
     assert "Ödeme kaydedildi: ODM-0001 · HAVALE_EFT · toplam 400" in cikti

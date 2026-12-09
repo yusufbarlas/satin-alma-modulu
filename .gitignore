@@ -2,6 +2,10 @@
 __pycache__/
 .pytest_cache/
 veri.json
-test_veri.json
 notlar/
 *.tmp
+*.egg-info/
+satin_alma.log
+olaylar.jsonl
+.coverage
+htmlcov/

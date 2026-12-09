@@ -1,14 +1,86 @@
 """Satın Alma Modülü'nün sabit değerleri ve listeleri.
 
-Ayar değişince kod değişmez (ilke 6). Bu dosyada hesap,
-fonksiyon ve dosya işi yoktur.
+Ayar değişince kod değişmez (ilke 6). Bu dosyada hesap ve dosya işi
+yoktur; kapalı kod listeleri etiketli enum olarak burada durur (E141).
 """
+
+import os
 from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
+from typing import Self
+
+
+class EtiketliEnum(StrEnum):
+    """Kodu metin olan, ekranda Türkçe etiketi gösterilen sabit liste (E141).
+
+    Değer (kod) JSON'a aynen yazılır; etiket sadece ekranda kullanılır.
+    Üye tanımı: KOD = "KOD", "Türkçe etiket".
+    """
+
+    etiket: str
+
+    def __new__(cls, kod: str, etiket: str = "") -> Self:
+        """Üyeyi kod değeriyle kurar ve etiketini yanına ekler."""
+        uye = str.__new__(cls, kod)
+        uye._value_ = kod
+        uye.etiket = etiket
+        return uye
+
+
+class BulguNedeni(EtiketliEnum):
+    """Eşleştirmede bulunan sapmanın kodu (faturanın bloke nedeni)."""
+
+    MIKTAR_FAZLA = "MIKTAR_FAZLA", "Faturalanan miktar kabul edilenden fazla"
+    FIYAT_YUKSEK = "FIYAT_YUKSEK", "Fatura fiyatı üst toleransın üstünde"
+    FIYAT_DUSUK = "FIYAT_DUSUK", "Fatura fiyatı alt toleransın altında"
+
+
+class Kategori(EtiketliEnum):
+    """Kalem kategorisi; tolerans buna göre seçilir."""
+
+    SARF = "SARF", "Sarf malzemesi"
+    STRATEJIK = "STRATEJIK", "Stratejik malzeme"
+
+
+class IskontoTuru(EtiketliEnum):
+    """Kalem iskontosunun türü."""
+
+    ORAN = "ORAN", "Oran (%)"
+    TUTAR = "TUTAR", "Tutar (adet başına TL)"
+
+
+class OdemeYontemi(EtiketliEnum):
+    """Ödemenin yapıldığı yol."""
+
+    HAVALE_EFT = "HAVALE_EFT", "Havale / EFT"
+    NAKIT = "NAKIT", "Nakit"
+
+
+# v2: KALITE_RET eklenir.
+class KarantinaNedeni(EtiketliEnum):
+    """Mal kabulde karantinaya ayrılan miktarın nedeni."""
+
+    KARAR_BEKLIYOR = "KARAR_BEKLIYOR", "Fazlalık için karar bekleniyor"
+    IADE_BEKLIYOR = "IADE_BEKLIYOR", "Tedarikçiye iade bekleniyor"
+
+
+# v2: KALITE_RET eklenir.
+class KapidaRedNedeni(EtiketliEnum):
+    """Mal kabulde kapıda reddedilen miktarın nedeni."""
+
+    ASIRI_TESLIMAT = "ASIRI_TESLIMAT", "Aşırı sınırın üstündeki fazlalık"
+    YANLIS_URUN = "YANLIS_URUN", "Yanlış ürün geldi"
+
 
 KALEM_NO_ARTISI = 10
 VERI_SURUMU = 2
-VERI_DOSYASI = "veri.json"
-TEST_VERI_DOSYASI = "test_veri.json"
+# Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
+# terminalin bulunduğu klasördeki varsayılan ad kullanılır.
+VERI_DOSYASI = Path(os.environ.get("SATIN_ALMA_VERI", "veri.json"))
+LOG_DOSYASI = Path(os.environ.get("SATIN_ALMA_LOG", "satin_alma.log"))
+LOG_SEVIYESI = os.environ.get("SATIN_ALMA_LOG_SEVIYESI", "INFO")
+OLAY_DOSYASI_ADI = "olaylar.jsonl"
 KUCUK_FARK_ESIGI = Decimal("10")
 
 ONEKLER = {
@@ -21,11 +93,11 @@ ONEKLER = {
     "odeme": "ODM",
 }
 
-ISKONTO_TURLERI = ("ORAN", "TUTAR")
-ODEME_YONTEMLERI = ("HAVALE_EFT", "NAKIT")
+ISKONTO_TURLERI = tuple(IskontoTuru)
+ODEME_YONTEMLERI = tuple(OdemeYontemi)
 
 TOLERANSLAR = {
-    "SARF": {
+    Kategori.SARF: {
         "fazla_teslimat_yuzde": Decimal("10"),
         "fazla_teslimat_tl": Decimal("1000"),
         "asiri_sinir_yuzde": Decimal("25"),
@@ -35,7 +107,7 @@ TOLERANSLAR = {
         "fiyat_alt_yuzde": Decimal("10"),
         "fiyat_alt_tl": Decimal("1000"),
     },
-    "STRATEJIK": {
+    Kategori.STRATEJIK: {
         "fazla_teslimat_yuzde": Decimal("0"),
         "fazla_teslimat_tl": Decimal("0"),
         "asiri_sinir_yuzde": Decimal("5"),
@@ -115,18 +187,6 @@ IPTAL_GEREKCELERI = {
     },
 }
 
-# v2: KALITE_RET eklenir.
-KARANTINA_NEDENLERI = {
-    "KARAR_BEKLIYOR": "Fazlalık için karar bekleniyor",
-    "IADE_BEKLIYOR": "Tedarikçiye iade bekleniyor",
-}
-
-# v2: KALITE_RET eklenir.
-KAPIDA_RED_NEDENLERI = {
-    "ASIRI_TESLIMAT": "Aşırı sınırın üstündeki fazlalık",
-    "YANLIS_URUN": "Yanlış ürün geldi",
-}
-
 # v2: "KABUL" grubu eklenir (IHTIYAC_VAR_SIPARIS_REVIZE, DIGER).
 KARANTINA_KARAR_GEREKCELERI = {
     "IADE": {
@@ -134,12 +194,3 @@ KARANTINA_KARAR_GEREKCELERI = {
         "DIGER": "Diğer",
     },
 }
-
-
-if __name__ == "__main__":
-    deneme = ONEKLER["siparis"]
-    print(deneme)
-
-    deneme1 = TOLERANSLAR["SARF"]["fiyat_ust_yuzde"]
-    print(deneme1)
-    print(type(deneme1))
