@@ -604,3 +604,41 @@ def test_menu_tedarikci_ekle_vkn_hatasi_ve_benzer_ad(tmp_path, monkeypatch, caps
     assert "zaten TED-0001 (ABC Kırtasiye) kartında kayıtlı" in cikti
     assert list(servis.tedarikciler) == ["TED-0001", "TED-0002"]
     assert servis.tedarikciler["TED-0002"].vkn == "4840847211"
+
+
+def test_menu_ana_veri_karti_guncelle_irtibat_durum(tmp_path, monkeypatch, capsys):
+    """E173 — Ana veri ekranları: kart güncellenir (geçersiz VKN tekrar
+    sorulur), irtibat kişisi eklenir (hatalı e-posta tekrar sorulur), kart
+    bloke edilir; bloke tedarikçiye sipariş açılamaz (2h); kart ve liste
+    yeni alanları gösterir."""
+    girdiler = (
+        TED
+        # 1-3 güncelle: geçersiz VKN (1c) → bütün alanlar tekrar sorulur;
+        # ikinci turda firma adı ve vade 45, ad ve VKN aynı kalır
+        + ["1", "3", "TED-0001", "", "ABC Ltd. Şti.", "1234567891", ""]
+        + ["", "ABC Ltd. Şti.", "", "45", "0"]
+        # 1-4 irtibat: hatalı e-posta (1g) → tekrar
+        + ["1", "4", "TED-0001", "Ayşe", "Yılmaz", "", "ayse.abc"]
+        + ["Ayşe", "Yılmaz", "0212 555 00 00", "ayse@abc.com.tr", "0"]
+        # 1-5 durum: Bloke (1), gerekçe Kalite sorunu (1), not yok
+        + ["1", "5", "TED-0001", "1", "1", "", "0"]
+        # 2-6 sipariş: bloke tedarikçi → 2h, alt menüde hata
+        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
+        + ["0"]
+        # 1-2 kart, 1-6 liste
+        + ["1", "2", "TED-0001", "6", "0"]
+        + ["0"]
+    )
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "kontrol hanesi tutmuyor" in cikti
+    assert "Kart güncellendi: TED-0001" in cikti
+    assert "E-posta biçimi hatalı" in cikti
+    assert "İrtibat kişisi eklendi: TED-0001" in cikti
+    assert "Durum değişti: TED-0001 · Bloke" in cikti
+    assert "TED-0001 (ABC Kırtasiye) bloke; bu işlem yapılamaz" in cikti
+    assert "Durum gerekçesi: Kalite sorunu" in cikti
+    assert "İrtibat: Ayşe Yılmaz · 0212 555 00 00 · ayse@abc.com.tr" in cikti
+    assert "TED-0001 · ABC Kırtasiye · Bloke · VKN 1234567890" in cikti
+    tedarikci = servis.tedarikci_bul("TED-0001")
+    assert (tedarikci.firma_adi, tedarikci.vade_gun) == ("ABC Ltd. Şti.", 45)
+    assert servis.siparisler == {}

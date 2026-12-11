@@ -21,6 +21,7 @@ from satin_alma.ayarlar import (
     KARANTINA_KARAR_GEREKCELERI,
     KARAR_GEREKCELERI,
     ODEME_YONTEMLERI,
+    TEDARIKCI_DURUM_GEREKCELERI,
     VARSAYILAN_VADE_GUN,
     VERI_DOSYASI,
     Gerekce,
@@ -32,7 +33,13 @@ from satin_alma.hatalar import (
     KayitBulunamadiError,
     SatinAlmaError,
 )
-from satin_alma.modeller import FaturaDurumu, NedenliMiktar, Talep, Tedarikci
+from satin_alma.modeller import (
+    TEDARIKCI_DURUM_GECISLERI,
+    FaturaDurumu,
+    NedenliMiktar,
+    Talep,
+    Tedarikci,
+)
 from satin_alma.para import tutara_cevir
 from satin_alma.servis import KalemGirdisi, SatinAlmaServisi
 from satin_alma.tarihler import tarihe_cevir, tarihi_yaz
@@ -398,6 +405,121 @@ def tedarikci_sec(servis: SatinAlmaServisi) -> str:
     if secim == "Y":
         return menu_tedarikci_ekle(servis).tedarikci_kodu
     return secim
+
+
+def tedarikci_karti_yazdir(tedarikci: Tedarikci) -> None:
+    """Kartın bütün alanlarını ve irtibat kişilerini ekrana yazar (E173)."""
+    print(f"{tedarikci.tedarikci_kodu} · {tedarikci.tedarikci_adi}")
+    print(f"  Firma adı: {tedarikci.firma_adi or '—'}")
+    print(f"  Vergi no: {tedarikci.vkn or '— (eski kart, güncelleyin)'}")
+    print(f"  Durum: {tedarikci.durum.etiket}")
+    if tedarikci.durum_gerekcesi:
+        gerekce = Gerekce(tedarikci.durum_gerekcesi).etiket
+        notu = f" ({tedarikci.durum_notu})" if tedarikci.durum_notu else ""
+        print(f"  Durum gerekçesi: {gerekce}{notu}")
+    vade = tedarikci.vade_gun if tedarikci.vade_gun is not None else "—"
+    print(f"  Vade (gün): {vade}")
+    if not tedarikci.irtibat_kisileri:
+        print("  İrtibat kişisi yok.")
+    for kisi in tedarikci.irtibat_kisileri:
+        print(
+            f"  İrtibat: {kisi.ad} {kisi.soyad} · {kisi.telefon or '—'} "
+            f"· {kisi.eposta or '—'}"
+        )
+
+
+def menu_tedarikci_karti(servis: SatinAlmaServisi) -> None:
+    """Kodu sorulan tedarikçinin kartını gösterir; kod yoksa tekrar sorar."""
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    tedarikci_karti_yazdir(tedarikci)
+
+
+def menu_tedarikci_listesi(servis: SatinAlmaServisi) -> None:
+    """Bütün tedarikçileri kod, ad, durum ve VKN ile listeler."""
+    tedarikciler = servis.tedarikcileri_listele()
+    if not tedarikciler:
+        print("Kayıtlı tedarikçi yok.")
+    for tedarikci in tedarikciler:
+        print(
+            f"  {tedarikci.tedarikci_kodu} · {tedarikci.tedarikci_adi} · "
+            f"{tedarikci.durum.etiket} · VKN {tedarikci.vkn or '—'}"
+        )
+
+
+def menu_tedarikci_guncelle(servis: SatinAlmaServisi) -> None:
+    """Kartın adını, firma adını, VKN'sini ve vadesini günceller (E173).
+
+    Her soruda boş Enter o alanı değiştirmez; geçersiz VKN ya da vade
+    (1b, 1c, 1e) bilgileri yeniden sordurur; başka kartın VKN'si (1d) alt
+    menüde hata olarak görünür.
+    """
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    tedarikci_karti_yazdir(tedarikci)
+    print("Değiştirmek istemediğiniz alanı boş bırakın.")
+    while True:
+        tedarikci_adi = bos_ise_none(input("Yeni ad: "))
+        firma_adi = bos_ise_none(input("Yeni firma adı: "))
+        vkn = bos_ise_none(input("Yeni vergi numarası: "))
+        mevcut_vade = tedarikci.vade_gun
+        if mevcut_vade is None:
+            mevcut_vade = VARSAYILAN_VADE_GUN
+        vade_gun = vade_gunu_sor(mevcut_vade)
+        try:
+            servis.tedarikci_guncelle(
+                tedarikci.tedarikci_kodu,
+                tedarikci_adi=tedarikci_adi,
+                firma_adi=firma_adi,
+                vkn=vkn,
+                vade_gun=vade_gun,
+            )
+            print(f"Kart güncellendi: {tedarikci.tedarikci_kodu}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def menu_irtibat_kisisi_ekle(servis: SatinAlmaServisi) -> None:
+    """Karta irtibat kişisi ekler; ad / soyad boşsa ya da e-posta hatalıysa
+    (1f, 1g) bilgiler yeniden sorulur."""
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    while True:
+        ad = input("Ad: ")
+        soyad = input("Soyad: ")
+        telefon = bos_ise_none(input("Telefon (boş bırakılabilir): "))
+        eposta = bos_ise_none(input("E-posta (boş bırakılabilir): "))
+        try:
+            servis.irtibat_kisisi_ekle(
+                tedarikci.tedarikci_kodu, ad, soyad, telefon=telefon, eposta=eposta
+            )
+            print(f"İrtibat kişisi eklendi: {tedarikci.tedarikci_kodu}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def menu_tedarikci_durumu(servis: SatinAlmaServisi) -> None:
+    """Kartı bloke eder, pasife alır ya da aktif yapar (E173).
+
+    Sadece izinli hedef durumlar listelenir (TEDARIKCI_DURUM_GECISLERI);
+    gerekçe hedef duruma göre sorulur. DIGER notsuzsa (29c) gerekçe yeniden
+    sorulur.
+    """
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    print(f"Şu anki durum: {tedarikci.durum.etiket}")
+    hedefler = {
+        durum: durum.etiket for durum in TEDARIKCI_DURUM_GECISLERI[tedarikci.durum]
+    }
+    yeni_durum = secenek_sor(hedefler, "Yeni durum numarası: ")
+    while True:
+        gerekce, notu = gerekce_sor(TEDARIKCI_DURUM_GEREKCELERI[yeni_durum])
+        try:
+            servis.tedarikci_durumu_degistir(
+                tedarikci.tedarikci_kodu, yeni_durum, gerekce, notu=notu
+            )
+            print(f"Durum değişti: {tedarikci.tedarikci_kodu} · {yeni_durum.etiket}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
 
 
 def siparis_kalemlerini_sor(
@@ -1324,6 +1446,11 @@ MENU_AGACI: list[tuple[str, str, list[tuple[str, str, MenuFonksiyonu]]]] = [
         "Ana veri",
         [
             ("1", "Tedarikçi ekle", menu_tedarikci_ekle),
+            ("2", "Tedarikçi kartı", menu_tedarikci_karti),
+            ("3", "Tedarikçi güncelle", menu_tedarikci_guncelle),
+            ("4", "İrtibat kişisi ekle", menu_irtibat_kisisi_ekle),
+            ("5", "Tedarikçi durumu (bloke / pasif / aktif)", menu_tedarikci_durumu),
+            ("6", "Tedarikçi listesi", menu_tedarikci_listesi),
         ],
     ),
     (
