@@ -9,3 +9,4 @@ satin_alma.log
 olaylar.jsonl
 .coverage
 htmlcov/
+*.bak

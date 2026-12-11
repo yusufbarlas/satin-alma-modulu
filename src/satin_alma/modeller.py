@@ -1,6 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TypeVar
 
@@ -119,11 +119,14 @@ class Tedarikci:
         tedarikci_kodu: Sistemin verdiği kod, ör. "TED-0001".
         tedarikci_adi: Listede görünen kısa ad, ör. "ABC Kırtasiye".
         firma_adi: Resmi unvan; isteğe bağlı, verilmezse None.
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     tedarikci_kodu: str
     tedarikci_adi: str
     firma_adi: str | None = None
+    olusturma_zamani: datetime | None = None
 
 
 @dataclass
@@ -265,6 +268,8 @@ class Siparis:
         kayit_tarihi: Kayıt tarihi (posting date), ör. date(2026, 11, 2) (E53).
         durum: "TASLAK" ya da "ONAYLANDI".
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     siparis_no: str
@@ -273,6 +278,7 @@ class Siparis:
     kayit_tarihi: date
     durum: SiparisDurumu = SiparisDurumu.TASLAK
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
+    olusturma_zamani: datetime | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -365,12 +371,32 @@ class MalKabulKalemi:
 
 @dataclass
 class MalKabul:
+    """Mal kabul belgesi (goods receipt): depoya gelen malın kaydı.
+
+    Attributes:
+        mal_kabul_no: Bizim iç numaramız, ör. "MKB-0001".
+        siparis_no: Bağlı olduğu sipariş, ör. "SAS-0001".
+        mal_kabul_kalemleri: MalKabulKalemi listesi.
+        kayit_tarihi: Malın sisteme girildiği gün (E53).
+        mal_kabul_notu: İsteğe bağlı açıklama.
+        iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
+        belge_tarihi: İrsaliye tarihi (SAP BLDAT); verilmezse kayıt tarihi;
+            eski kayıtlarda None (E156).
+        irsaliye_no: Tedarikçinin irsaliye numarası (SAP LFSNR); isteğe
+            bağlı (E156).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
+    """
+
     mal_kabul_no: str
     siparis_no: str
     mal_kabul_kalemleri: list[MalKabulKalemi]
     kayit_tarihi: date
     mal_kabul_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
+    belge_tarihi: date | None = None
+    irsaliye_no: str | None = None
+    olusturma_zamani: datetime | None = None
 
 
 @dataclass
@@ -389,6 +415,8 @@ class KarantinaKarari:
             ör. "FAZLA_KABUL_EDILMEDI".
         kayit_tarihi: Kararın günü, ör. date(2026, 11, 2) (E53).
         karar_notu: Açıklama; DIGER seçildiyse zorunlu (servis kontrol eder).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     mal_kabul_no: str
@@ -398,6 +426,7 @@ class KarantinaKarari:
     karar_gerekcesi: str
     kayit_tarihi: date
     karar_notu: str | None = None
+    olusturma_zamani: datetime | None = None
 
 
 @dataclass
@@ -508,6 +537,12 @@ class Fatura:
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
         karar_tarihi: Serbest bırak / reddet günü, ör. date(2026, 11, 2); karar
         verilene kadar None (E113).
+        belge_tarihi: Faturanın üstündeki tarih (SAP BLDAT); vadenin baz
+            tarihi; yeni faturada zorunlu, eski kayıtlarda None (E156).
+        vade_gun: Ödeme vadesi (gün), faturaya kopya; eski kayıtlarda None
+            (E166).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     fatura_no: str
@@ -521,6 +556,9 @@ class Fatura:
     karar_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
     karar_tarihi: date | None = None
+    belge_tarihi: date | None = None
+    vade_gun: int | None = None
+    olusturma_zamani: datetime | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -560,6 +598,7 @@ class TalepKalemi:
         birim: "adet", "kg" ya da "metre".
         kategori: "SARF" ya da "STRATEJIK".
         tahmini_birim_fiyat: Tahmini birim fiyat; verilmezse None.
+        istenen_teslim_tarihi: Malın istendiği gün; isteğe bağlı (E167).
     """
 
     kalem_no: int
@@ -568,6 +607,7 @@ class TalepKalemi:
     birim: str
     kategori: Kategori
     tahmini_birim_fiyat: Decimal | None = None
+    istenen_teslim_tarihi: date | None = None
 
 
 @dataclass
@@ -590,6 +630,8 @@ class Talep:
             onay gerekçesizdir (T2).
         karar_notu: Karar açıklaması; DIGER seçildiyse zorunlu (servis kontrol eder).
         karar_tarihi: Onay / red günü; karar verilene kadar None (E113).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     talep_no: str
@@ -601,6 +643,7 @@ class Talep:
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
     karar_tarihi: date | None = None
+    olusturma_zamani: datetime | None = None
 
     def durum_degistir(self, yeni_durum: TalepDurumu) -> None:
         """Durumu TALEP_DURUM_GECISLERI'ndeki izinli geçişe göre değiştirir.
@@ -679,6 +722,10 @@ class Teklif:
         karar_gerekcesi: Red gerekçesi (KARAR_GEREKCELERI["TEKLIF_RED"]).
         karar_notu: Karar açıklaması; DIGER seçildiyse zorunlu (servis kontrol eder).
         karar_tarihi: Red günü; karar verilene kadar None (E113).
+        belge_tarihi: Tedarikçinin teklif tarihi; isteğe bağlı (E156).
+        gecerlilik_tarihi: Teklifin son geçerli günü; isteğe bağlı (E167).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     teklif_no: str
@@ -691,6 +738,9 @@ class Teklif:
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
     karar_tarihi: date | None = None
+    belge_tarihi: date | None = None
+    gecerlilik_tarihi: date | None = None
+    olusturma_zamani: datetime | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -751,6 +801,8 @@ class Odeme:
         kayit_tarihi: Ödeme günü, ör. date(2026, 11, 2) (E53).
         odeme_notu: Açıklama; isteğe bağlı.
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     odeme_no: str
@@ -760,6 +812,7 @@ class Odeme:
     kayit_tarihi: date
     odeme_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
+    olusturma_zamani: datetime | None = None
 
     def toplam(self) -> Decimal:
         """Bütün ödeme kalemlerinin toplamı.

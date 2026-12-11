@@ -616,6 +616,7 @@ class SatinAlmaServisi:
             tedarikci_kodu=tedarikci_kodu,
             tedarikci_adi=tedarikci_adi.strip(),
             firma_adi=firma_adi,
+            olusturma_zamani=simdi,
         )
         self.tedarikciler[tedarikci_kodu] = yeni_tedarikci
         self._kaydet(simdi)
@@ -680,6 +681,7 @@ class SatinAlmaServisi:
             talep_eden=talep_eden.strip(),
             talep_kalemleri=talep_kalemleri,
             kayit_tarihi=tarih,
+            olusturma_zamani=simdi,
         )
         self.talepler[talep_no] = yeni_talep
         self._kaydet(simdi)
@@ -953,6 +955,7 @@ class SatinAlmaServisi:
             teklif_kalemleri=teklif_kalemleri,
             kayit_tarihi=tarih,
             tedarikci_teklif_no=tedarikci_teklif_no,
+            olusturma_zamani=simdi,
         )
         self.teklifler[teklif_no] = yeni_teklif
         self._kaydet(simdi)
@@ -1294,6 +1297,7 @@ class SatinAlmaServisi:
             tedarikci_kodu=tedarikci_kodu,
             siparis_kalemleri=siparis_kalemleri,
             kayit_tarihi=tarih,
+            olusturma_zamani=simdi,
         )
         self.siparisler[siparis_no] = yeni_siparis
         self._kaydet(simdi)
@@ -1658,6 +1662,7 @@ class SatinAlmaServisi:
             mal_kabul_kalemleri=mal_kabul_kalemleri,
             kayit_tarihi=tarih,
             mal_kabul_notu=mal_kabul_notu,
+            olusturma_zamani=simdi,
         )
         self.mal_kabuller[mal_kabul_no] = mal_kabul
         self._kaydet(simdi)
@@ -1881,6 +1886,7 @@ class SatinAlmaServisi:
             siparis_no=siparis_no,
             fatura_kalemleri=fatura_kalemleri,
             kayit_tarihi=tarih,
+            olusturma_zamani=simdi,
         )
         self.faturalar[fatura_no] = fatura
 
@@ -2365,6 +2371,7 @@ class SatinAlmaServisi:
             karar_gerekcesi=gerekce,
             kayit_tarihi=tarih,
             karar_notu=notu,
+            olusturma_zamani=simdi,
         )
         self.karantina_kararlari.append(karantina_karari)
         self._kaydet(simdi)
@@ -2542,6 +2549,7 @@ class SatinAlmaServisi:
             odeme_kalemleri=odeme_kalemleri,
             kayit_tarihi=tarih,
             odeme_notu=odeme_notu,
+            olusturma_zamani=simdi,
         )
         self.odemeler[odeme_no] = yeni_odeme
         self._kaydet(simdi)

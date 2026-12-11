@@ -77,7 +77,7 @@ KALEM_NO_ARTISI = 10
 # İş tarihleri ve ekrandaki saat bu dilimde; olay ve oluşturma zamanı UTC
 # saklanır (E155).
 SAAT_DILIMI = "Europe/Istanbul"
-VERI_SURUMU = 2
+VERI_SURUMU = 3
 # Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
 # terminalin bulunduğu klasördeki varsayılan ad kullanılır.
 VERI_DOSYASI = Path(os.environ.get("SATIN_ALMA_VERI", "veri.json"))

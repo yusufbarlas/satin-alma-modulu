@@ -1,8 +1,10 @@
 import json
 import logging
 import os
+import shutil
+from collections.abc import Callable
 from dataclasses import asdict
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -73,11 +75,29 @@ def sozluge_cevir(veri: dict[str, Any]) -> dict[str, Any]:
     return yeni
 
 
+def _json_metni(deger: object) -> str:
+    """json.dump'ın tanımadığı değerleri metne çevirir.
+
+    datetime ISO biçiminde, "T" ayracıyla yazılır
+    ("2026-11-02T06:00:00+00:00"); date ve Decimal str ile zaten doğru
+    metne döner ("2026-11-02", "12.50").
+
+    Args:
+        deger: Decimal, date ya da datetime.
+
+    Returns:
+        Değerin metin hâli.
+    """
+    if isinstance(deger, datetime):
+        return deger.isoformat()
+    return str(deger)
+
+
 def kaydet(veri: dict[str, Any], dosya_yolu: str | Path) -> None:
     """Servisin verisini JSON dosyasına güvenli yazar (B3, E126).
 
-    Önce nesneler sözlüğe çevrilir; Decimal'ler yazılırken metne döner
-    (default=str). Veri önce yanındaki geçici dosyaya ("veri.json.tmp")
+    Önce nesneler sözlüğe çevrilir; Decimal, date ve datetime yazılırken
+    metne döner (_json_metni). Veri önce yanındaki geçici dosyaya ("veri.json.tmp")
     yazılır ve diske indirilir (flush + fsync); yazma bitince os.replace
     geçici dosyayı tek hamlede asıl dosyanın yerine koyar (atomik). Yazma
     yarıda kalırsa asıl dosya eski hâliyle durur; geçici dosya silinir.
@@ -94,7 +114,7 @@ def kaydet(veri: dict[str, Any], dosya_yolu: str | Path) -> None:
     gecici_yol = f"{dosya_yolu}.tmp"
     try:
         with open(gecici_yol, "w", encoding="utf-8") as dosya:
-            json.dump(sozluk, dosya, default=str, ensure_ascii=False, indent=4)
+            json.dump(sozluk, dosya, default=_json_metni, ensure_ascii=False, indent=4)
             dosya.flush()
             os.fsync(dosya.fileno())
         os.replace(gecici_yol, dosya_yolu)
@@ -122,6 +142,20 @@ def _tarih_ya_da_none(deger: str | None) -> date | None:
     return date.fromisoformat(deger)
 
 
+def _zaman_ya_da_none(deger: str | None) -> datetime | None:
+    """JSON'daki ISO zaman metnini zaman dilimli datetime'a çevirir (E155).
+
+    Args:
+        deger: "2026-11-02T06:00:00+00:00" biçiminde metin ya da None.
+
+    Returns:
+        datetime nesnesi ya da None (eski kayıt: bilinmiyor).
+    """
+    if deger is None:
+        return None
+    return datetime.fromisoformat(deger)
+
+
 def _decimal_ya_da_none(deger: str | None) -> Decimal | None:
     """Metni Decimal'e çevirir; None ise None döndürür (tanımsız alan)."""
     return Decimal(deger) if deger is not None else None
@@ -143,6 +177,7 @@ def _tedarikci_cevir(sozluk: dict[str, Any]) -> Tedarikci:
         tedarikci_kodu=sozluk["tedarikci_kodu"],
         tedarikci_adi=sozluk["tedarikci_adi"],
         firma_adi=sozluk["firma_adi"],
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -185,6 +220,7 @@ def _siparis_cevir(sozluk: dict[str, Any]) -> Siparis:
         kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         durum=SiparisDurumu(sozluk["durum"]),
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -220,6 +256,9 @@ def _mal_kabul_cevir(sozluk: dict[str, Any]) -> MalKabul:
         kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         mal_kabul_notu=sozluk["mal_kabul_notu"],
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
+        belge_tarihi=_tarih_ya_da_none(sozluk["belge_tarihi"]),
+        irsaliye_no=sozluk["irsaliye_no"],
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -258,6 +297,9 @@ def _fatura_cevir(sozluk: dict[str, Any]) -> Fatura:
         karar_notu=sozluk["karar_notu"],
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
         karar_tarihi=_tarih_ya_da_none(sozluk.get("karar_tarihi")),
+        belge_tarihi=_tarih_ya_da_none(sozluk["belge_tarihi"]),
+        vade_gun=sozluk["vade_gun"],
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -271,6 +313,7 @@ def _karantina_karari_cevir(sozluk: dict[str, Any]) -> KarantinaKarari:
         karar_gerekcesi=sozluk["karar_gerekcesi"],
         kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         karar_notu=sozluk["karar_notu"],
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -283,6 +326,7 @@ def _talep_kalemi_cevir(sozluk: dict[str, Any]) -> TalepKalemi:
         birim=sozluk["birim"],
         kategori=Kategori(sozluk["kategori"]),
         tahmini_birim_fiyat=_decimal_ya_da_none(sozluk["tahmini_birim_fiyat"]),
+        istenen_teslim_tarihi=_tarih_ya_da_none(sozluk["istenen_teslim_tarihi"]),
     )
 
 
@@ -300,6 +344,7 @@ def _talep_cevir(sozluk: dict[str, Any]) -> Talep:
         karar_gerekcesi=sozluk["karar_gerekcesi"],
         karar_notu=sozluk["karar_notu"],
         karar_tarihi=_tarih_ya_da_none(sozluk["karar_tarihi"]),
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -334,6 +379,9 @@ def _teklif_cevir(sozluk: dict[str, Any]) -> Teklif:
         karar_gerekcesi=sozluk["karar_gerekcesi"],
         karar_notu=sozluk["karar_notu"],
         karar_tarihi=_tarih_ya_da_none(sozluk["karar_tarihi"]),
+        belge_tarihi=_tarih_ya_da_none(sozluk["belge_tarihi"]),
+        gecerlilik_tarihi=_tarih_ya_da_none(sozluk["gecerlilik_tarihi"]),
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -354,6 +402,7 @@ def _odeme_cevir(sozluk: dict[str, Any]) -> Odeme:
         kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         odeme_notu=sozluk["odeme_notu"],
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
     )
 
 
@@ -467,13 +516,92 @@ def surum_1den_2ye(ham_veri: dict[str, Any]) -> dict[str, Any]:
     return ham_veri
 
 
+def surum_2den_3e(ham_veri: dict[str, Any]) -> dict[str, Any]:
+    """Sürüm 2 veri dosyasını sürüm 3 şekline getirir (v2b Tarihler, E162).
+
+    Sadece ekler, uydurmaz (T12): yeni alanların hepsi None = bilinmiyor
+    (E155). Her belge ve tedarikçiye olusturma_zamani; faturaya
+    belge_tarihi ve vade_gun; mal kabule belge_tarihi ve irsaliye_no;
+    teklife belge_tarihi ve gecerlilik_tarihi; talep kalemlerine
+    istenen_teslim_tarihi. Etiket doğrudan 3 yazılır. Dosyaya yazmaz.
+
+    Args:
+        ham_veri: json.load'un döndürdüğü sürüm 2 sözlüğü.
+
+    Returns:
+        Aynı sözlük, sürüm 3 şeklinde.
+    """
+    ham_veri["veri_surumu"] = 3
+    for liste_adi in (
+        "tedarikciler",
+        "siparisler",
+        "mal_kabuller",
+        "faturalar",
+        "karantina_kararlari",
+        "talepler",
+        "teklifler",
+        "odemeler",
+    ):
+        for kayit in ham_veri[liste_adi]:
+            kayit["olusturma_zamani"] = None
+    for fatura in ham_veri["faturalar"]:
+        fatura["belge_tarihi"] = None
+        fatura["vade_gun"] = None
+    for mal_kabul in ham_veri["mal_kabuller"]:
+        mal_kabul["belge_tarihi"] = None
+        mal_kabul["irsaliye_no"] = None
+    for teklif in ham_veri["teklifler"]:
+        teklif["belge_tarihi"] = None
+        teklif["gecerlilik_tarihi"] = None
+    for talep in ham_veri["talepler"]:
+        for talep_kalemi in talep["talep_kalemleri"]:
+            talep_kalemi["istenen_teslim_tarihi"] = None
+    return ham_veri
+
+
+# Sürüm → o sürümden bir sonrakine dönüştüren fonksiyon (E162). Biçimi
+# değiştiren her paket buraya bir satır ve bir fonksiyon ekler.
+DONUSUMLER: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    1: surum_1den_2ye,
+    2: surum_2den_3e,
+}
+
+
+def _yedek_al(dosya_yolu: str | Path, eski_surum: int) -> None:
+    """Dönüşümden önce eski dosyanın tek seferlik yedeğini alır (E162, E167).
+
+    Yedek adı "veri.json.surum2.bak" gibidir; varsa üstüne yazılmaz (ilk
+    yedek korunur). Dosya ilk kayda kadar değişmediği için yedek, göçten
+    önceki hâldir.
+
+    Args:
+        dosya_yolu: Veri dosyası.
+        eski_surum: Dosyanın dönüşümden önceki sürümü.
+
+    Raises:
+        DepolamaError: Yedek yazılamazsa (10e); dönüşüm yapılmaz.
+    """
+    yedek_yolu = Path(f"{dosya_yolu}.surum{eski_surum}.bak")
+    if yedek_yolu.exists():
+        return
+    try:
+        shutil.copy2(dosya_yolu, yedek_yolu)
+    except OSError as hata:
+        logger.exception("Yedek alınamadı: %s", yedek_yolu)
+        raise DepolamaError(
+            f"Dönüşüm öncesi yedek alınamadı: {yedek_yolu}",
+            kod="10e",
+        ) from hata
+
+
 def yukle(dosya_yolu: str | Path) -> dict[str, Any]:
     """Veri dosyasını okuyup servisin verisine çevirir.
 
     Dosya yoksa boş veriyle başlar (ilk açılış, F4). Dosya bozuksa asla
     boş başlamaz, DepolamaError verir; dosyaya dokunulmaz (F2).
-    Sürüm 1 dosya önce surum_1den_2ye ile sürüm 2 şekline getirilir
-    (E131); v2'de altına "sürüm 2 ise 2'den 3'e" satırı eklenir.
+    Eski sürümlü dosya önce yedeklenir (_yedek_al), sonra DONUSUMLER
+    tablosundaki adımlar sırayla çalışır (1→2→3 …) ve dosya programın
+    sürümüne gelir (E162). Yeni paketler sadece tabloya satır ekler.
 
     Args:
         dosya_yolu: Okunacak dosya, ör. "veri.json".
@@ -483,8 +611,8 @@ def yukle(dosya_yolu: str | Path) -> dict[str, Any]:
         dosya yoksa bos_veri_olustur().
 
     Raises:
-        DepolamaError: JSON okunamazsa (10a), yapısı bozuksa (10c) ya da
-            veri sürümü uyumsuzsa (10d).
+        DepolamaError: JSON okunamazsa (10a), yapısı bozuksa (10c), veri
+            sürümü programdan yeniyse (10d) ya da yedek alınamazsa (10e).
     """
     try:
         with open(dosya_yolu, encoding="utf-8") as dosya:
@@ -498,8 +626,11 @@ def yukle(dosya_yolu: str | Path) -> dict[str, Any]:
             kod="10a",
         ) from hata
     try:
-        if ham_veri["veri_surumu"] == 1:
-            ham_veri = surum_1den_2ye(ham_veri)
+        if ham_veri["veri_surumu"] < VERI_SURUMU:
+            _yedek_al(dosya_yolu, ham_veri["veri_surumu"])
+        while ham_veri["veri_surumu"] < VERI_SURUMU:
+            donustur = DONUSUMLER[ham_veri["veri_surumu"]]
+            ham_veri = donustur(ham_veri)
         veri = nesneye_cevir(ham_veri)
     except (KeyError, InvalidOperation, TypeError, ValueError) as hata:
         logger.exception("Veri dosyasının yapısı bozuk: %s", dosya_yolu)
