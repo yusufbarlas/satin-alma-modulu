@@ -1,5 +1,8 @@
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import TypeVar
 
 from satin_alma.ayarlar import (
     BulguNedeni,
@@ -73,6 +76,37 @@ TEKLIF_DURUM_GECISLERI = {
     TeklifDurumu.ACIK: [TeklifDurumu.REDDEDILDI],
     TeklifDurumu.REDDEDILDI: [],
 }
+D = TypeVar("D", bound=EtiketliEnum)
+
+
+def gecisi_dogrula(
+    belge_no: str,
+    mevcut_durum: D,
+    yeni_durum: D,
+    gecis_tablosu: Mapping[D, Sequence[D]],
+) -> None:
+    """Durum geçişinin geçiş tablosunda izinli olup olmadığını kontrol eder.
+
+    Siparis, Fatura, Talep ve Teklif'in durum_degistir metotlarının ortak
+    kontrolü (E163). Hiçbir şeyi değiştirmez; durumu çağıran sınıf yazar.
+    D her çağrıda tek bir enum türüne bağlanır (ör. SiparisDurumu); iki
+    farklı enum türünü karıştırmak mypy hatasıdır.
+
+    Args:
+        belge_no: Hata mesajında gösterilen belge, ör. "SAS-0001".
+        mevcut_durum: Belgenin şu anki durumu.
+        yeni_durum: Hedef durum.
+        gecis_tablosu: Durum → izinli hedef durumlar, ör.
+            SIPARIS_DURUM_GECISLERI.
+
+    Raises:
+        IslemYapilamazError: Geçişe izin yoksa (26b).
+    """
+    if yeni_durum not in gecis_tablosu[mevcut_durum]:
+        raise IslemYapilamazError(
+            f"{belge_no}: {mevcut_durum} → {yeni_durum} geçişine izin yok",
+            kod="26b",
+        )
 
 
 @dataclass
@@ -85,11 +119,14 @@ class Tedarikci:
         tedarikci_kodu: Sistemin verdiği kod, ör. "TED-0001".
         tedarikci_adi: Listede görünen kısa ad, ör. "ABC Kırtasiye".
         firma_adi: Resmi unvan; isteğe bağlı, verilmezse None.
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     tedarikci_kodu: str
     tedarikci_adi: str
     firma_adi: str | None = None
+    olusturma_zamani: datetime | None = None
 
 
 @dataclass
@@ -103,15 +140,15 @@ class IptalBilgisi:
         iptal_edildi: Belge iptal edildiyse True.
         iptal_gerekcesi: IPTAL_GEREKCELERI'ndeki kod, ör. "VAZGECILDI".
         iptal_notu: Serbest açıklama; DIGER seçildiyse zorunlu (servis kontrol eder).
-        iptal_tarihi: İptal tarihi, ör. "2026-11-02".
+        iptal_tarihi: İptal tarihi, ör. date(2026, 11, 2).
     """
 
     iptal_edildi: bool = False
     iptal_gerekcesi: str | None = None
     iptal_notu: str | None = None
-    iptal_tarihi: str | None = None
+    iptal_tarihi: date | None = None
 
-    def iptal_et(self, gerekce: str, notu: str | None, tarih: str) -> None:
+    def iptal_et(self, gerekce: str, notu: str | None, tarih: date) -> None:
         """Belgeyi iptal edilmiş olarak işaretler; değer döndürmez.
 
         Gerekçenin listede olup olmadığını model kontrol etmez, servis
@@ -120,7 +157,7 @@ class IptalBilgisi:
         Args:
             gerekce: İptal gerekçesi kodu, ör. "VAZGECILDI".
             notu: Açıklama ya da None (`not` ayrılmış kelime olduğu için notu).
-            tarih: İptal tarihi, ör. "2026-11-02"; servis verir (E53).
+            tarih: İptal tarihi, ör. date(2026, 11, 2); servis verir (E53).
 
         Raises:
             IslemYapilamazError: Belge zaten iptal edilmişse (8b, 9b, 11b).
@@ -228,17 +265,20 @@ class Siparis:
         siparis_no: Sistemin verdiği numara, ör. "SAS-0001".
         tedarikci_kodu: Tedarikçinin kodu, ör. "TED-0001"; sonradan değişmez (E42).
         siparis_kalemleri: SiparisKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Kayıt tarihi (posting date), ör. "2026-11-02" (E53).
+        kayit_tarihi: Kayıt tarihi (posting date), ör. date(2026, 11, 2) (E53).
         durum: "TASLAK" ya da "ONAYLANDI".
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     siparis_no: str
     tedarikci_kodu: str
     siparis_kalemleri: list[SiparisKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: SiparisDurumu = SiparisDurumu.TASLAK
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
+    olusturma_zamani: datetime | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -260,12 +300,7 @@ class Siparis:
         Raises:
             IslemYapilamazError: Geçişe izin yoksa (ör. ONAYLANDI → TASLAK).
         """
-        izinli_durumlar = SIPARIS_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.siparis_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.siparis_no, self.durum, yeni_durum, SIPARIS_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
@@ -336,12 +371,32 @@ class MalKabulKalemi:
 
 @dataclass
 class MalKabul:
+    """Mal kabul belgesi (goods receipt): depoya gelen malın kaydı.
+
+    Attributes:
+        mal_kabul_no: Bizim iç numaramız, ör. "MKB-0001".
+        siparis_no: Bağlı olduğu sipariş, ör. "SAS-0001".
+        mal_kabul_kalemleri: MalKabulKalemi listesi.
+        kayit_tarihi: Malın sisteme girildiği gün (E53).
+        mal_kabul_notu: İsteğe bağlı açıklama.
+        iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
+        belge_tarihi: İrsaliye tarihi (SAP BLDAT); verilmezse kayıt tarihi;
+            eski kayıtlarda None (E156).
+        irsaliye_no: Tedarikçinin irsaliye numarası (SAP LFSNR); isteğe
+            bağlı (E156).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
+    """
+
     mal_kabul_no: str
     siparis_no: str
     mal_kabul_kalemleri: list[MalKabulKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     mal_kabul_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
+    belge_tarihi: date | None = None
+    irsaliye_no: str | None = None
+    olusturma_zamani: datetime | None = None
 
 
 @dataclass
@@ -358,8 +413,10 @@ class KarantinaKarari:
         miktar: Karar verilen miktar; kısmi olabilir, ör. Decimal("3").
         karar_gerekcesi: KARANTINA_KARAR_GEREKCELERI kodu,
             ör. "FAZLA_KABUL_EDILMEDI".
-        kayit_tarihi: Kararın günü, ör. "2026-11-02" (E53).
+        kayit_tarihi: Kararın günü, ör. date(2026, 11, 2) (E53).
         karar_notu: Açıklama; DIGER seçildiyse zorunlu (servis kontrol eder).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     mal_kabul_no: str
@@ -367,8 +424,9 @@ class KarantinaKarari:
     karar: str
     miktar: Decimal
     karar_gerekcesi: str
-    kayit_tarihi: str
+    kayit_tarihi: date
     karar_notu: str | None = None
+    olusturma_zamani: datetime | None = None
 
 
 @dataclass
@@ -471,27 +529,50 @@ class Fatura:
         tedarikci_fatura_no: Tedarikçinin kendi fatura numarası, ör. "F-1001".
         siparis_no: Faturanın bağlı olduğu sipariş, ör. "SAS-0001".
         fatura_kalemleri: FaturaKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Sisteme girildiği gün, ör. "2026-11-02" (E53).
+        kayit_tarihi: Sisteme girildiği gün, ör. date(2026, 11, 2) (E53).
         durum: ESLESME_BEKLIYOR, ONAYLANDI, BLOKE, SERBEST ya da REDDEDILDI.
         bloke_neden_kodlari: Son eşleştirmenin neden kodları; boş başlar (E36).
         karar_gerekcesi: Serbest bırak / reddet gerekçesi (KARAR_GEREKCELERI).
         karar_notu: Karar açıklaması; DIGER seçildiyse zorunlu (servis kontrol eder).
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
-        karar_tarihi: Serbest bırak / reddet günü, ör. "2026-11-02"; karar
+        karar_tarihi: Serbest bırak / reddet günü, ör. date(2026, 11, 2); karar
         verilene kadar None (E113).
+        belge_tarihi: Faturanın üstündeki tarih (SAP BLDAT); vadenin baz
+            tarihi; yeni faturada zorunlu, eski kayıtlarda None (E156).
+        vade_gun: Ödeme vadesi (gün), faturaya kopya; eski kayıtlarda None
+            (E166).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     fatura_no: str
     tedarikci_fatura_no: str
     siparis_no: str
     fatura_kalemleri: list[FaturaKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: FaturaDurumu = FaturaDurumu.ESLESME_BEKLIYOR
     bloke_neden_kodlari: list[BulguNedeni] = field(default_factory=list)
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
-    karar_tarihi: str | None = None
+    karar_tarihi: date | None = None
+    belge_tarihi: date | None = None
+    vade_gun: int | None = None
+    olusturma_zamani: datetime | None = None
+
+    def vade_tarihi(self) -> date | None:
+        """Faturanın son ödeme gününü hesaplar: belge tarihi + vade günü.
+
+        Vade elle yazılmaz, hesaplanır (E166); baz tarih faturanın üstündeki
+        tarihtir (E156). Eski faturada ikisinden biri yoksa vade bilinmez.
+
+        Returns:
+            Vade tarihi, ör. 01.12.2026 + 30 gün → date(2026, 12, 31);
+            belge_tarihi ya da vade_gun None ise None.
+        """
+        if self.belge_tarihi is None or self.vade_gun is None:
+            return None
+        return self.belge_tarihi + timedelta(days=self.vade_gun)
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -513,12 +594,7 @@ class Fatura:
         Raises:
             IslemYapilamazError: Geçişe izin yoksa (ör. ONAYLANDI → BLOKE).
         """
-        izinli_durumlar = FATURA_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.fatura_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.fatura_no, self.durum, yeni_durum, FATURA_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
@@ -536,6 +612,7 @@ class TalepKalemi:
         birim: "adet", "kg" ya da "metre".
         kategori: "SARF" ya da "STRATEJIK".
         tahmini_birim_fiyat: Tahmini birim fiyat; verilmezse None.
+        istenen_teslim_tarihi: Malın istendiği gün; isteğe bağlı (E167).
     """
 
     kalem_no: int
@@ -544,6 +621,7 @@ class TalepKalemi:
     birim: str
     kategori: Kategori
     tahmini_birim_fiyat: Decimal | None = None
+    istenen_teslim_tarihi: date | None = None
 
 
 @dataclass
@@ -559,24 +637,27 @@ class Talep:
         talep_eden: Talebi yapan kişi ya da birim (serbest metin, zorunlu;
             v3'te kullanıcı).
         talep_kalemleri: TalepKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Kayıt tarihi, ör. "2026-11-02" (E53).
+        kayit_tarihi: Kayıt tarihi, ör. date(2026, 11, 2) (E53).
         durum: "TASLAK", "ONAYLANDI" ya da "REDDEDILDI".
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
         karar_gerekcesi: Red gerekçesi (KARAR_GEREKCELERI["TALEP_RED"]);
             onay gerekçesizdir (T2).
         karar_notu: Karar açıklaması; DIGER seçildiyse zorunlu (servis kontrol eder).
         karar_tarihi: Onay / red günü; karar verilene kadar None (E113).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     talep_no: str
     talep_eden: str
     talep_kalemleri: list[TalepKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: TalepDurumu = TalepDurumu.TASLAK
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
-    karar_tarihi: str | None = None
+    karar_tarihi: date | None = None
+    olusturma_zamani: datetime | None = None
 
     def durum_degistir(self, yeni_durum: TalepDurumu) -> None:
         """Durumu TALEP_DURUM_GECISLERI'ndeki izinli geçişe göre değiştirir.
@@ -588,12 +669,7 @@ class Talep:
             IslemYapilamazError: Geçişe izin yoksa (ör. ONAYLANDI → REDDEDILDI;
                 26b, servis önce 18b verir).
         """
-        izinli_durumlar = TALEP_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.talep_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.talep_no, self.durum, yeni_durum, TALEP_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
@@ -653,25 +729,32 @@ class Teklif:
         teklif_no: Sistemin verdiği numara, ör. "TKL-0001".
         tedarikci_kodu: Teklifi veren tedarikçi, ör. "TED-0001".
         teklif_kalemleri: TeklifKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Kayıt tarihi, ör. "2026-11-02" (E53).
+        kayit_tarihi: Kayıt tarihi, ör. date(2026, 11, 2) (E53).
         durum: "ACIK" ya da "REDDEDILDI".
         tedarikci_teklif_no: Tedarikçinin kendi teklif numarası; isteğe bağlı.
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
         karar_gerekcesi: Red gerekçesi (KARAR_GEREKCELERI["TEKLIF_RED"]).
         karar_notu: Karar açıklaması; DIGER seçildiyse zorunlu (servis kontrol eder).
         karar_tarihi: Red günü; karar verilene kadar None (E113).
+        belge_tarihi: Tedarikçinin teklif tarihi; isteğe bağlı (E156).
+        gecerlilik_tarihi: Teklifin son geçerli günü; isteğe bağlı (E167).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     teklif_no: str
     tedarikci_kodu: str
     teklif_kalemleri: list[TeklifKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: TeklifDurumu = TeklifDurumu.ACIK
     tedarikci_teklif_no: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
-    karar_tarihi: str | None = None
+    karar_tarihi: date | None = None
+    belge_tarihi: date | None = None
+    gecerlilik_tarihi: date | None = None
+    olusturma_zamani: datetime | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -694,12 +777,7 @@ class Teklif:
             IslemYapilamazError: Geçişe izin yoksa (ör. REDDEDILDI → ACIK;
                 26b, servis önce 21b verir).
         """
-        izinli_durumlar = TEKLIF_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.teklif_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.teklif_no, self.durum, yeni_durum, TEKLIF_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
@@ -734,18 +812,21 @@ class Odeme:
         tedarikci_kodu: Ödenen tedarikçi, ör. "TED-0001".
         odeme_yontemi: ODEME_YONTEMLERI'nden biri: "HAVALE_EFT" ya da "NAKIT".
         odeme_kalemleri: OdemeKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Ödeme günü, ör. "2026-11-02" (E53).
+        kayit_tarihi: Ödeme günü, ör. date(2026, 11, 2) (E53).
         odeme_notu: Açıklama; isteğe bağlı.
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
     """
 
     odeme_no: str
     tedarikci_kodu: str
     odeme_yontemi: OdemeYontemi
     odeme_kalemleri: list[OdemeKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     odeme_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
+    olusturma_zamani: datetime | None = None
 
     def toplam(self) -> Decimal:
         """Bütün ödeme kalemlerinin toplamı.

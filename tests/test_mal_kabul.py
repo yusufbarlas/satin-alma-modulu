@@ -6,6 +6,7 @@ davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
 tablosuna bağlar (E144).
 """
 
+from datetime import date
 from decimal import Decimal
 
 from satin_alma.ayarlar import KapidaRedNedeni, KarantinaNedeni
@@ -19,7 +20,7 @@ def test_tolerans_sinirindaki_fazla_teslimat_kabul_edilir(servis):
     karantina ve kapıda red boş kalır. Kovalar saklanan mal kabul
     belgesinden, belirleyici sınır saklanmayan kova sonucundan okunur.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -42,7 +43,7 @@ def test_iki_esik_arasindaki_fazla_karantinaya_ayrilir(servis):
     İzin 1 (%10), aşırı sınır 3 (%30); 1 fazlalık iznin üstünde, aşırı
     sınırın altında kalır.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -65,7 +66,7 @@ def test_asiri_sinir_ustu_tir_kapidaysa_kapida_reddedilir(servis):
     15 gelir: kabul 11, karantina 2 KARAR_BEKLIYOR (11-13 arası),
     kapıda red 2 ASIRI_TESLIMAT (13'ün üstü).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -91,7 +92,7 @@ def test_asiri_sinir_ustu_tir_gittiyse_iade_bekler(servis):
     15 gelir: kabul 11, karantina 2 KARAR_BEKLIYOR + 2 IADE_BEKLIYOR;
     tır gittiği için kapıda red yok.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -116,7 +117,7 @@ def test_miktar_tavani_fazla_teslimati_belirler(servis):
     Yüzde izni 100, TL izni 500 ÷ 0,45 ≈ 1.111; en küçüğü kalemdeki
     miktar tavanı 50. 1.080 gelir: 30'u karantinaya.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0004",
         [
@@ -138,7 +139,7 @@ def test_kg_kaleminde_ondalik_miktar_korunur(servis):
 
     100 kg sipariş, izin 10 kg; 112,5 kg gelir → kabul 110, karantina 2,5.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0002",
         [
@@ -162,7 +163,7 @@ def test_karantinada_kismi_iade_kalan_miktari_dusurur(servis):
     Karar ayrı kayıttır; kalan 1 saklanmaz, karantinadakileri_listele
     hesaplar; mal kabul belgesinde karantina hâlâ 4 (Parça 5 Karar 6-7).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -194,7 +195,7 @@ def test_asiri_sinira_esit_teslimatta_kapida_red_olmaz(servis):
     Aşırı sınır 3 dahildir: kabul 11, karantina 2 KARAR_BEKLIYOR,
     kapıda red boş.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -218,7 +219,7 @@ def test_kapida_yanlis_urun_ve_fazla_fatura_bloke_eder(servis):
     k10'a 10 gelir, 2'si yanlış ürün kapıda reddedilir (YANLIS_URUN).
     Fatura 10 adet keser: faturalanan 10 > kabul 8 → MIKTAR_FAZLA.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -247,6 +248,7 @@ def test_kapida_yanlis_urun_ve_fazla_fatura_bloke_eder(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 
@@ -264,7 +266,7 @@ def test_adet_kaleminde_tolerans_asagi_yuvarlanir(servis):
     k20 izni 0,4 → 0, aşırı sınır 1,2 → 1 (adet aşağı yuvarlanır):
     kabul 4, karantina 1 KARAR_BEKLIYOR. k20 mal kabulün 2. satırıdır.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [

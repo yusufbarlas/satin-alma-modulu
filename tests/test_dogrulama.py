@@ -6,6 +6,7 @@ davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
 tablosuna bağlar (E144).
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -25,7 +26,7 @@ def test_ayni_tedarikci_ayni_fatura_numarasini_iki_kez_giremez(servis):
     A1 kurulur (SAS-0001, TED-0001). SAS-0002 de TED-0001'in; aynı
     numarayla fatura reddedilir, hata mesajı çakışan FTR-0001'i gösterir.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -50,6 +51,7 @@ def test_ayni_tedarikci_ayni_fatura_numarasini_iki_kez_giremez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError, match="FTR-0001"):
@@ -64,13 +66,14 @@ def test_ayni_tedarikci_ayni_fatura_numarasini_iki_kez_giremez(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert len(servis.faturalar) == 1
 
 
 def test_siparise_ikinci_aktif_fatura_girilmez(servis):
     """E2 — ikinci aktif fatura: v1a'da siparişe tek aktif fatura (5c, E2)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -95,6 +98,7 @@ def test_siparise_ikinci_aktif_fatura_girilmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError):
@@ -109,13 +113,14 @@ def test_siparise_ikinci_aktif_fatura_girilmez(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert len(servis.faturalar) == 1
 
 
 def test_yuzde_yuz_oran_iskonto_reddedilir(servis):
     """E3 — geçersiz iskonto: ORAN 100 kabul edilmez, fatura oluşmaz (13a, E32)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     with pytest.raises(GecersizGirisError):
         servis.fatura_kaydet(
@@ -131,13 +136,14 @@ def test_yuzde_yuz_oran_iskonto_reddedilir(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert servis.faturalar == {}
 
 
 def test_miktari_sifir_kalem_faturaya_eklenmez(servis):
     """E4 — miktarı 0 olan kalem: oluşturulmaz, fatura tek kalemle onaylanır (E10)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -162,6 +168,7 @@ def test_miktari_sifir_kalem_faturaya_eklenmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert len(kaydedilen_fatura.fatura_kalemleri) == 1
@@ -171,7 +178,7 @@ def test_miktari_sifir_kalem_faturaya_eklenmez(servis):
 
 def test_diger_gerekcesi_notsuzsa_fatura_iptal_edilmez(servis):
     """E5 — DIGER seçildi, not boş: fatura iptal edilmez (12a, E28)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -196,6 +203,7 @@ def test_diger_gerekcesi_notsuzsa_fatura_iptal_edilmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(GecersizGirisError):
@@ -207,7 +215,7 @@ def test_diger_gerekcesi_notsuzsa_fatura_iptal_edilmez(servis):
 
 def test_sadece_bloke_fatura_serbest_birakilir(servis):
     """E6 — onaylı faturayı serbest bırakma: sadece BLOKE serbest bırakılır (7b)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -232,6 +240,7 @@ def test_sadece_bloke_fatura_serbest_birakilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError):
@@ -246,7 +255,7 @@ def test_reddedilmis_fatura_eslestirilemez(servis):
 
     A5'in 1. adımı: A2 kurulur, FTR-0001 reddedilir; eslestir hata verir.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -271,6 +280,7 @@ def test_reddedilmis_fatura_eslestirilemez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
     servis.reddet(kaydedilen_fatura.fatura_no, "FIYAT_HATALI", tarih=test_tarihi)
 
@@ -281,7 +291,7 @@ def test_reddedilmis_fatura_eslestirilemez(servis):
 
 def test_yanlis_urun_gelenden_fazlaysa_mal_kabul_olusmaz(servis):
     """E8 — yanlış ürün > gelen: mal kabul oluşmaz, sayaç artmaz (4h, E60, E64)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     with pytest.raises(GecersizGirisError):
         servis.mal_kabul_kaydet(
@@ -301,7 +311,7 @@ def test_yanlis_urun_gelenden_fazlaysa_mal_kabul_olusmaz(servis):
 
 def test_gecersiz_kategoriyle_siparis_olusmaz(servis):
     """E9 — geçersiz kategori: HAMMADDE yok, sipariş oluşmaz (2f, E62, E64)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     with pytest.raises(GecersizGirisError):
         servis.siparis_ac(
@@ -323,7 +333,7 @@ def test_gecersiz_kategoriyle_siparis_olusmaz(servis):
 
 def test_negatif_miktar_tavaniyla_siparis_olusmaz(servis):
     """E10 — negatif miktar tavanı: sipariş oluşmaz (2g, E64, E77)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     with pytest.raises(GecersizGirisError):
         servis.siparis_ac(
@@ -349,7 +359,7 @@ def test_serbest_birakmada_diger_notsuzsa_fatura_bloke_kalir(servis):
 
     A2 kurulur (FIYAT_YUKSEK, BLOKE).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -374,6 +384,7 @@ def test_serbest_birakmada_diger_notsuzsa_fatura_bloke_kalir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(GecersizGirisError):
@@ -390,7 +401,7 @@ def test_mal_kabulde_ayni_kalem_iki_satirda_girilemez(servis):
     SAS-0001 k10: sipariş 10, tolerans %10. 11 + 11 iki satır kabul
     edilseydi tolerans her satıra ayrı uygulanır, 22 kabul edilirdi.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     with pytest.raises(GecersizGirisError, match="iki kez"):
         servis.mal_kabul_kaydet(
@@ -411,7 +422,7 @@ def test_faturada_ayni_kalem_iki_satirda_girilemez(servis):
     Satırlara bölünen kalemde küçük fark eşiği her satıra ayrı
     uygulanırdı; aynı sipariş kalemi faturada tek satır olur.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -437,6 +448,7 @@ def test_faturada_ayni_kalem_iki_satirda_girilemez(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert servis.faturalar == {}
     assert servis.sayaclar["FTR"] == 0
@@ -449,7 +461,7 @@ def test_mukerrer_fatura_kontrolu_bosluk_ve_harf_farkini_yok_sayar(servis):
     " f-1001" girilen fatura "F-1001" olarak saklanır. SAS-0002 de
     TED-0001'in; "F-1001 " ile girilen fatura reddedilir.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -474,6 +486,7 @@ def test_mukerrer_fatura_kontrolu_bosluk_ve_harf_farkini_yok_sayar(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError, match="FTR-0001"):
@@ -488,6 +501,7 @@ def test_mukerrer_fatura_kontrolu_bosluk_ve_harf_farkini_yok_sayar(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert kaydedilen_fatura.tedarikci_fatura_no == "F-1001"
     assert len(servis.faturalar) == 1
@@ -499,7 +513,7 @@ def test_birim_bosluklu_yazilsa_da_adet_kurali_calisir(servis):
     15 adet sipariş, 17 gelir. SARF ayarı: izin %10 = 1,5 → adette 1;
     aşırı sınır %25 = 3,75 → 3. Kabul 16, karantina 1 KARAR_BEKLIYOR.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     yeni_siparis = servis.siparis_ac(
         "TED-0001",
         [
@@ -532,7 +546,7 @@ def test_birim_bosluklu_yazilsa_da_adet_kurali_calisir(servis):
 
 def test_siparis_miktari_talep_miktarini_asamaz(servis, onayli_talep_kur):
     """B5 — sipariş miktarı talep miktarını aşamaz: 20g."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
@@ -553,7 +567,7 @@ def test_siparis_miktari_talep_miktarini_asamaz(servis, onayli_talep_kur):
 
 def test_bagli_kalemde_malzeme_birim_kategori_verilmez(servis, onayli_talep_kur):
     """B6 — bağlı kalemde malzeme / birim / kategori ayrıca verilmez: 20h ve 19e."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     bagli_kalem = {
         "talep_no": "TLP-0001",
@@ -574,7 +588,7 @@ def test_bagli_kalemde_malzeme_birim_kategori_verilmez(servis, onayli_talep_kur)
 
 def test_miktar_ve_fiyat_decimal_olmalidir(servis):
     """B8 — miktar ve fiyat Decimal olmalı: 2d, 4e, 5f."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
         servis.siparis_ac(
@@ -610,13 +624,14 @@ def test_miktar_ve_fiyat_decimal_olmalidir(servis):
                 {"siparis_kalem_no": 10, "miktar": Decimal("10"), "birim_fiyat": 100.0},
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert hata_bilgisi.value.kod == "5f"
 
 
 def test_ayni_talep_kalemi_ayni_belgede_iki_kez_girilemez(servis, onayli_talep_kur):
     """B10 — aynı belgede aynı talep kalemi ikinci satırda: 20i ve 19f."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     bagli_kalem = {
         "talep_no": "TLP-0001",

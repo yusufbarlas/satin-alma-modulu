@@ -1,5 +1,6 @@
 """Kalıcılık testleri: F ve M senaryoları, güvenli yazma (B3), bellek geri
-yükleme (B4), bozuk / uyumsuz veri dosyası (10a, 10c, 10d) ve logu.
+yükleme (B4), bozuk / uyumsuz veri dosyası (10a, 10c, 10d) ve logu. Sürüm dönüşümleri
+test_donusumler.py'de.
 
 Başlangıç verisi ve yardımcılar conftest.py'de (servis fixture'ı). Test adı
 davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
@@ -7,10 +8,12 @@ tablosuna bağlar (E144).
 """
 
 import json
+from datetime import date
 from decimal import Decimal
 
 import pytest
 
+from satin_alma.ayarlar import VERI_SURUMU
 from satin_alma.depolama import bos_veri_olustur, kaydet, yukle
 from satin_alma.hatalar import (
     DepolamaError,
@@ -27,7 +30,7 @@ def test_kapat_ac_belgeler_ve_sayaclar_geri_gelir(tmp_path, servis_kur):
     """
     veri_dosyasi = tmp_path / "veri.json"
     servis = servis_kur(veri_dosyasi)
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -52,6 +55,7 @@ def test_kapat_ac_belgeler_ve_sayaclar_geri_gelir(tmp_path, servis_kur):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)
@@ -92,8 +96,8 @@ def test_bozuk_dosyada_program_bos_baslamaz(tmp_path):
     assert icerik == bozuk_metin
 
 
-def test_kaydedilen_dosyada_veri_surumu_2_yazar(tmp_path, servis_kur):
-    """F3 — veri sürümü: kaydedilen dosyada "veri_surumu": 2 yazar (R5, E131).
+def test_kaydedilen_dosyada_son_veri_surumu_yazar(tmp_path, servis_kur):
+    """F3 — veri sürümü: kaydedilen dosyada programın sürümü yazar (R5, E162).
 
     Ortak test verisi kurulur (her işlem dosyaya kaydedilir), sonra
     dosya doğrudan JSON olarak okunur.
@@ -101,7 +105,7 @@ def test_kaydedilen_dosyada_veri_surumu_2_yazar(tmp_path, servis_kur):
     veri_dosyasi = tmp_path / "veri.json"
     servis_kur(veri_dosyasi)
     ham_veri = json.loads(veri_dosyasi.read_text(encoding="utf-8"))
-    assert ham_veri["veri_surumu"] == 2
+    assert ham_veri["veri_surumu"] == VERI_SURUMU
 
 
 def test_veri_dosyasi_yoksa_program_bos_baslar(tmp_path):
@@ -109,7 +113,7 @@ def test_veri_dosyasi_yoksa_program_bos_baslar(tmp_path):
 
     Dosya yokken servis hata vermeden açılır ve dosya oluşturmaz; bütün
     listeler boş, ilk tedarikçi TED-0001 alır. İlk kayıttan sonra dosya
-    oluşur ve içinde "veri_surumu": 2 yazar (4.5, E6, R5, E131).
+    oluşur ve içinde programın veri sürümü yazar (4.5, E6, R5, E162).
     """
     veri_dosyasi = tmp_path / "veri.json"
     servis = SatinAlmaServisi(veri_dosyasi)
@@ -123,77 +127,7 @@ def test_veri_dosyasi_yoksa_program_bos_baslar(tmp_path):
     assert eklenen_tedarikci.tedarikci_kodu == "TED-0001"
     assert veri_dosyasi.exists()
     ham_veri = json.loads(veri_dosyasi.read_text(encoding="utf-8"))
-    assert ham_veri["veri_surumu"] == 2
-
-
-def test_surum_1_dosyasi_surum_2ye_donusturulur(tmp_path, servis_kur):
-    """M1 — sürüm 1 dosyası açılınca sürüm 2'ye dönüştürülür (E120, E131).
-
-    Ortak test verisi kurulur, dosya elle sürüm 1 hâline getirilir (v1a'nın
-    yazdığı şekil): talep, teklif, ödeme listeleri ve sayaçları ile sipariş
-    kalemlerinin dört bağ alanı silinir. Servis açılınca surum_1den_2ye
-    çalışır: sürüm 2, yeni listeler boş, eski belgeler aynen, sayaçlar devam.
-    """
-    veri_dosyasi = tmp_path / "veri.json"
-    servis_kur(veri_dosyasi)
-    test_tarihi = "2026-11-02"
-    ham_veri = json.loads(veri_dosyasi.read_text(encoding="utf-8"))
-    ham_veri["veri_surumu"] = 1
-    del ham_veri["talepler"]
-    del ham_veri["teklifler"]
-    del ham_veri["odemeler"]
-    del ham_veri["sayaclar"]["TLP"]
-    del ham_veri["sayaclar"]["TKL"]
-    del ham_veri["sayaclar"]["ODM"]
-    for siparis in ham_veri["siparisler"]:
-        for siparis_kalemi in siparis["siparis_kalemleri"]:
-            del siparis_kalemi["talep_no"]
-            del siparis_kalemi["talep_kalem_no"]
-            del siparis_kalemi["teklif_no"]
-            del siparis_kalemi["teklif_kalem_no"]
-    veri_dosyasi.write_text(json.dumps(ham_veri), encoding="utf-8")
-
-    yeni_servis = SatinAlmaServisi(veri_dosyasi)
-    yeni_talep = yeni_servis.talep_ac(
-        "Muhasebe",
-        [
-            {
-                "malzeme_adi": "Defter",
-                "miktar": Decimal("10"),
-                "birim": "adet",
-                "kategori": "SARF",
-            },
-        ],
-        tarih=test_tarihi,
-    )
-    yeni_siparis = yeni_servis.siparis_ac(
-        "TED-0001",
-        [
-            {
-                "malzeme_adi": "A4 kağıt",
-                "miktar": Decimal("1"),
-                "birim": "adet",
-                "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
-            },
-        ],
-        tarih=test_tarihi,
-    )
-
-    assert yeni_servis.veri_surumu == 2
-    assert yeni_servis.teklifler == {}
-    assert yeni_servis.odemeler == {}
-    assert len(yeni_servis.siparisler) == 6
-    assert (
-        yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].malzeme_adi
-        == "A4 kağıt"
-    )
-    assert yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].talep_no is None
-    assert (
-        yeni_servis.siparis_bul("SAS-0001").siparis_kalemleri[0].teklif_kalem_no is None
-    )
-    assert yeni_talep.talep_no == "TLP-0001"
-    assert yeni_siparis.siparis_no == "SAS-0006"
+    assert ham_veri["veri_surumu"] == VERI_SURUMU
 
 
 def test_kapat_ac_talep_teklif_ve_odeme_geri_gelir(
@@ -205,7 +139,7 @@ def test_kapat_ac_talep_teklif_ve_odeme_geri_gelir(
     """
     veri_dosyasi = tmp_path / "veri.json"
     servis = servis_kur(veri_dosyasi)
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     servis.teklif_kaydet(
         "TED-0001",
@@ -259,7 +193,7 @@ def test_kayit_hatasinda_bellek_dosyadan_geri_yuklenir(servis, monkeypatch):
     Sahte kaldırılınca açılan sipariş yine SAS-0006 alır (numara boşa
     gitmez).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onceki_siparis_sayisi = len(servis.siparisler)
     onceki_sas_sayaci = servis.sayaclar["SAS"]
 
@@ -342,14 +276,15 @@ def test_yapisi_bozuk_veri_dosyasi_10c_hatasi_verir(tmp_path):
 
 def test_programdan_yeni_surumlu_veri_dosyasi_10d_hatasi_verir(tmp_path):
     """Deneme köşesinden taşındı (depolama.py, E146): dosyanın veri sürümü
-    programınkinden yeni (3) → DepolamaError (10d); dosya bozulmadan kalır."""
+    programınkinden yeni → DepolamaError (10d); dosya bozulmadan kalır."""
     dosya_yolu = tmp_path / "veri.json"
-    dosya_yolu.write_text('{"veri_surumu": 3}', encoding="utf-8")
+    yeni_surumlu_metin = json.dumps({"veri_surumu": VERI_SURUMU + 1})
+    dosya_yolu.write_text(yeni_surumlu_metin, encoding="utf-8")
 
     with pytest.raises(DepolamaError) as hata_bilgisi:
         yukle(dosya_yolu)
     assert hata_bilgisi.value.kod == "10d"
-    assert dosya_yolu.read_text(encoding="utf-8") == '{"veri_surumu": 3}'
+    assert dosya_yolu.read_text(encoding="utf-8") == yeni_surumlu_metin
 
 
 def test_bozuk_json_loglanir_ve_10a_verir(tmp_path, caplog):
