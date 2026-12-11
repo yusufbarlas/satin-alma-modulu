@@ -126,7 +126,7 @@ def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(
         # 10 mal kabul: tır kapıda, gelen 10, yanlış ürün yok
         + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
         # 11 fatura: no, miktar 10, fiyat 100, iskonto yok
-        + ["4", "1", "SAS-0001", "F-1001", "01.11.2026", "", "10", "100", "", "0"]
+        + ["4", "1", "SAS-0001", "F-1001", "", "01.11.2026", "", "10", "100", "", "0"]
         # 20 ödeme bekleyenler
         + ["6", "4", "0"]
         # 16 ödeme: tedarikçi, kısmi 400, bitir, yöntem 1, not yok
@@ -266,7 +266,7 @@ def test_menu_odeme_hatalari_ve_iptaller(tmp_path, monkeypatch, capsys):
         + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
         + ["2", "8", "SAS-0001", "0"]
         + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
-        + ["4", "1", "SAS-0001", "F-1", "01.11.2026", "", "10", "100", "", "0"]
+        + ["4", "1", "SAS-0001", "F-1", "", "01.11.2026", "", "10", "100", "", "0"]
         # ödeme: kalan borcu aşan tutar (23e) → tekrar; yanlış yöntem yok
         # (seçenek); sonra doğru 300
         + [
@@ -421,6 +421,7 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
             "1",
             "SAS-0001",
             "F-1",
+            "",
             "01.11.2026",
             "",
             "10",
@@ -451,7 +452,7 @@ FATURALI_SIPARIS = (
     ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
     + ["2", "8", "SAS-0001", "0"]
     + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
-    + ["4", "1", "SAS-0001", "F-1001", "01.11.2026", "", "10", "100", "", "0"]
+    + ["4", "1", "SAS-0001", "F-1001", "", "01.11.2026", "", "10", "100", "", "0"]
 )
 
 
@@ -560,6 +561,7 @@ def test_menu_gecersiz_tarih_tekrar_sorar(tmp_path, monkeypatch, capsys):
             "1",
             "SAS-0001",
             "F-1",
+            "",
             "31.02.2026",
             "2026-11-01",
             "",

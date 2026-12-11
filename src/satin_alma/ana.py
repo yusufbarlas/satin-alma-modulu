@@ -645,12 +645,14 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
     Satırlar siparişten sırayla gelir (E3); miktarı 0 girilen satırın fiyatı
     sorulmaz ve satır oluşmaz (E10). Fatura tarihi zorunludur, varsayılanı
-    yoktur; vade günü boşsa siparişin vadesi (E156, E166, E173). Giriş hatasında (5d,
-    5g, 5h, 5j, 5k, 5l, 13a) fatura no, tarih ve satırlar yeniden sorulur.
-    Mal kabul varsa servis faturayı hemen eşleştirir; sonuçta durum,
-    toplam, vade ve varsa bloke nedenleri gösterilir. Sipariş onaylı
-    değilse, iptal edilmişse, aktif faturası varsa ya da mükerrerse (5b, 5c,
-    14a) ana menü yakalar.
+    yoktur; vade günü boşsa siparişin vadesi; faturadaki vergi numarası
+    isteğe bağlı, kartla karşılaştırılır (E156, E166, E173). Giriş
+    hatasında (1b, 1c, 5d, 5g, 5h, 5j, 5k, 5l, 13a) fatura no, vergi
+    numarası, tarih ve satırlar yeniden sorulur. Mal kabul varsa servis
+    faturayı hemen eşleştirir; sonuçta durum, toplam, vade ve varsa bloke
+    nedenleri gösterilir. Sipariş onaylı değilse, iptal edilmişse, aktif
+    faturası varsa, mükerrerse ya da vergi numarası kartla uyuşmuyorsa
+    (5b, 5c, 5n, 14a) alt menü yakalar.
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
@@ -659,6 +661,9 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
     while True:
         tedarikci_fatura_no = input("Tedarikçinin fatura numarası: ")
+        tedarikci_vkn = bos_ise_none(
+            input("Faturadaki vergi numarası (boş bırakılabilir): ")
+        )
         belge_tarihi = tarih_sor("Fatura tarihi (GG.AA.YYYY): ")
         vade_gun = vade_gunu_sor(servis.fatura_vadesi(siparis.siparis_no))
         kalemler: list[KalemGirdisi] = []
@@ -689,6 +694,7 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
                 kalemler,
                 belge_tarihi=belge_tarihi,
                 vade_gun=vade_gun,
+                tedarikci_vkn=tedarikci_vkn,
             )
             break
         except GecersizGirisError as hata:

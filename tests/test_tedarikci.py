@@ -2,7 +2,8 @@
 
 VKN / TCKN doğrulaması (1b, 1c), mükerrer VKN (1d), kart vadesi (1e),
 benzer ad uyarısı, kart güncelleme ve irtibat kişisi (1f, 1g, 29a),
-bloke / pasif (29b, 29c, 2h, 19i, 5m), vade kopyası (kart → sipariş → fatura).
+bloke / pasif (29b, 29c, 2h, 19i, 5m), vade kopyası (kart → sipariş →
+fatura), faturada VKN beyanı (5n).
 Başlangıç verisinde TED-0001 (ABC Kırtasiye, VKN 1234567890) ve TED-0002
 (XYZ Bilişim, VKN 4840847211) vardır.
 """
@@ -22,6 +23,16 @@ from satin_alma.hatalar import (
 from satin_alma.modeller import IrtibatKisisi, TedarikciDurumu
 from satin_alma.servis import SatinAlmaServisi
 from satin_alma.vergi_no import vergi_no_dogrula
+
+# Testlerin ortak verisi: tek kalemli talepsiz sipariş kalemi ve sabit gün
+KALEM = {
+    "malzeme_adi": "A4 kağıt",
+    "miktar": Decimal("1"),
+    "birim": "adet",
+    "birim_fiyat": Decimal("100"),
+    "kategori": "SARF",
+}
+TEST_TARIHI = date(2026, 11, 2)
 
 
 @pytest.mark.parametrize(
@@ -210,16 +221,6 @@ def test_irtibat_kisisi_gecersiz_bilgiyle_eklenmez(servis, ad, soyad, eposta, ko
 
     assert hata_bilgisi.value.kod == kod
     assert servis.tedarikci_bul("TED-0001").irtibat_kisileri == []
-
-
-KALEM = {
-    "malzeme_adi": "A4 kağıt",
-    "miktar": Decimal("1"),
-    "birim": "adet",
-    "birim_fiyat": Decimal("100"),
-    "kategori": "SARF",
-}
-TEST_TARIHI = date(2026, 11, 2)
 
 
 @pytest.mark.parametrize(
@@ -414,3 +415,60 @@ def test_vadesi_bilinmeyen_kart_ve_siparis_varsayilani_kullanir(servis):
 
     assert yeni.vade_gun == VARSAYILAN_VADE_GUN
     assert servis.fatura_vadesi("SAS-0001") == VARSAYILAN_VADE_GUN
+
+
+def _sas1_faturasi_vknli(servis, tedarikci_vkn):
+    """SAS-0001'e mal kabul + verilen VKN beyanıyla tek kalemli fatura."""
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [{"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")}],
+        tarih=TEST_TARIHI,
+    )
+    return servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            }
+        ],
+        belge_tarihi=TEST_TARIHI,
+        tarih=TEST_TARIHI,
+        tedarikci_vkn=tedarikci_vkn,
+    )
+
+
+def test_faturadaki_vkn_kartla_ayniysa_kaydedilir(servis):
+    """E173 — beyan kartla aynıysa fatura kaydedilir, beyan temiz saklanır."""
+    fatura = _sas1_faturasi_vknli(servis, "12345 67890")
+
+    assert fatura.tedarikci_vkn == "1234567890"
+
+
+def test_faturadaki_vkn_kartla_farkliysa_5n_fatura_yok(servis):
+    """5n — beyan başka firmanın VKN'siyse fatura kaydedilmez."""
+    with pytest.raises(IslemYapilamazError) as hata_bilgisi:
+        _sas1_faturasi_vknli(servis, "4840847211")
+
+    assert hata_bilgisi.value.kod == "5n"
+    assert servis.faturalar == {}
+
+
+def test_faturadaki_vkn_gecersizse_1c(servis):
+    """1c — beyanın kontrol hanesi tutmuyorsa kartla karşılaştırılmadan
+    reddedilir."""
+    with pytest.raises(GecersizGirisError) as hata_bilgisi:
+        _sas1_faturasi_vknli(servis, "1234567891")
+
+    assert hata_bilgisi.value.kod == "1c"
+
+
+def test_kartta_vkn_yoksa_beyan_karsilastirilmadan_saklanir(servis):
+    """E173 — dönüşümden gelen VKN'siz kartta beyan saklanır, 5n yok."""
+    servis.tedarikciler["TED-0001"].vkn = None
+
+    fatura = _sas1_faturasi_vknli(servis, "4840847211")
+
+    assert fatura.tedarikci_vkn == "4840847211"

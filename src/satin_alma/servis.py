@@ -967,6 +967,35 @@ class SatinAlmaServisi:
         self._kaydet(simdi)
         return tedarikci
 
+    def _vkn_beyanini_dogrula(self, beyan: str, tedarikci_kodu: str) -> str:
+        """Faturadaki vergi numarasını doğrular ve kartla karşılaştırır.
+
+        Yanlış tedarikçiye yazılmış faturayı yakalar (E167, E173). Kartta
+        VKN yoksa (dönüşümden gelen eski kart) karşılaştırma yapılmaz,
+        beyan saklanır.
+
+        Args:
+            beyan: Faturada yazan numara, ör. "484 084 7211".
+            tedarikci_kodu: Siparişin tedarikçisi.
+
+        Returns:
+            Temizlenmiş numara.
+
+        Raises:
+            GecersizGirisError: Biçim (1b) ya da kontrol hanesi (1c) hatalı.
+            IslemYapilamazError: Kartta başka VKN kayıtlıysa (5n).
+        """
+        beyan = vergi_no_dogrula(beyan)
+        tedarikci = self.tedarikciler[tedarikci_kodu]
+        if tedarikci.vkn is not None and beyan != tedarikci.vkn:
+            raise IslemYapilamazError(
+                f"Faturadaki vergi numarası ({beyan}) {tedarikci.tedarikci_kodu} "
+                f"kartındakiyle ({tedarikci.vkn}) aynı değil; fatura başka "
+                f"firmaya ait olabilir",
+                kod="5n",
+            )
+        return beyan
+
     def siparis_vadesi(self, tedarikci_kodu: str) -> int:
         """Yeni siparişe kopyalanacak vade: kartın vadesi (E173).
 
@@ -2313,6 +2342,7 @@ class SatinAlmaServisi:
         belge_tarihi: date,
         vade_gun: int | None = None,
         tarih: date | None = None,
+        tedarikci_vkn: str | None = None,
     ) -> Fatura:
         """Onaylı siparişe fatura kaydeder; mal geldiyse eşleştirir.
 
@@ -2334,6 +2364,9 @@ class SatinAlmaServisi:
             vade_gun: Ödeme vadesi (gün); verilmezse siparişin vadesi,
                 eski siparişte vade yoksa VARSAYILAN_VADE_GUN (E166, E173).
             tarih: Kayıt tarihi; verilmezse bugün (E165).
+            tedarikci_vkn: Faturanın üstündeki vergi numarası (beyan);
+                isteğe bağlı. Yazılmışsa doğrulanır (1b, 1c) ve kartta VKN
+                varsa onunla karşılaştırılır (5n, E167, E173).
 
         Returns:
             Oluşturulan Fatura.
@@ -2380,6 +2413,10 @@ class SatinAlmaServisi:
                 kod="5k",
             )
 
+        if tedarikci_vkn is not None:
+            tedarikci_vkn = self._vkn_beyanini_dogrula(
+                tedarikci_vkn, siparis.tedarikci_kodu
+            )
         fatura_kalemleri = self._fatura_kalemlerini_kur(siparis, kalemler)
 
         fatura_no = self._numara_ver(ONEKLER["fatura"])
@@ -2392,6 +2429,7 @@ class SatinAlmaServisi:
             belge_tarihi=belge_tarihi,
             vade_gun=vade_gun,
             olusturma_zamani=simdi,
+            tedarikci_vkn=tedarikci_vkn,
         )
         self.faturalar[fatura_no] = fatura
 
