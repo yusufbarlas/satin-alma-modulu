@@ -24,6 +24,7 @@ from satin_alma.modeller import (
     FaturaDurumu,
     FaturaKalemi,
     IptalBilgisi,
+    IrtibatKisisi,
     KarantinaKarari,
     MalKabul,
     MalKabulDagitimi,
@@ -38,6 +39,7 @@ from satin_alma.modeller import (
     TalepDurumu,
     TalepKalemi,
     Tedarikci,
+    TedarikciDurumu,
     Teklif,
     TeklifDurumu,
     TeklifKalemi,
@@ -171,13 +173,29 @@ def _iptal_bilgisi_cevir(sozluk: dict[str, Any]) -> IptalBilgisi:
     )
 
 
+def _irtibat_kisisi_cevir(sozluk: dict[str, Any]) -> IrtibatKisisi:
+    """İrtibat kişisi sözlüğünü nesneye çevirir."""
+    return IrtibatKisisi(
+        ad=sozluk["ad"],
+        soyad=sozluk["soyad"],
+        telefon=sozluk["telefon"],
+        eposta=sozluk["eposta"],
+    )
+
+
 def _tedarikci_cevir(sozluk: dict[str, Any]) -> Tedarikci:
-    """Tedarikçi sözlüğünü nesneye çevirir."""
+    """Tedarikçi sözlüğünü irtibat kişileriyle nesneye çevirir."""
     return Tedarikci(
         tedarikci_kodu=sozluk["tedarikci_kodu"],
         tedarikci_adi=sozluk["tedarikci_adi"],
         firma_adi=sozluk["firma_adi"],
         olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
+        vkn=sozluk["vkn"],
+        durum=TedarikciDurumu(sozluk["durum"]),
+        vade_gun=sozluk["vade_gun"],
+        irtibat_kisileri=[
+            _irtibat_kisisi_cevir(kisi) for kisi in sozluk["irtibat_kisileri"]
+        ],
     )
 
 
@@ -221,6 +239,7 @@ def _siparis_cevir(sozluk: dict[str, Any]) -> Siparis:
         durum=SiparisDurumu(sozluk["durum"]),
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
         olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
+        vade_gun=sozluk["vade_gun"],
     )
 
 
@@ -300,6 +319,7 @@ def _fatura_cevir(sozluk: dict[str, Any]) -> Fatura:
         belge_tarihi=_tarih_ya_da_none(sozluk["belge_tarihi"]),
         vade_gun=sozluk["vade_gun"],
         olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
+        tedarikci_vkn=sozluk["tedarikci_vkn"],
     )
 
 
@@ -559,11 +579,39 @@ def surum_2den_3e(ham_veri: dict[str, Any]) -> dict[str, Any]:
     return ham_veri
 
 
+def surum_3ten_4e(ham_veri: dict[str, Any]) -> dict[str, Any]:
+    """Sürüm 3 veri dosyasını sürüm 4 şekline getirir (v2b Tedarikçi kartı, E173).
+
+    Sadece ekler, uydurmaz (T12): tedarikçiye vkn ve vade_gun None
+    (bilinmiyor), durum AKTIF (eski kartların hepsi kullanılıyordu),
+    irtibat_kisileri boş; siparişe vade_gun, faturaya tedarikci_vkn None.
+    Etiket doğrudan 4 yazılır. Dosyaya yazmaz.
+
+    Args:
+        ham_veri: json.load'un döndürdüğü sürüm 3 sözlüğü.
+
+    Returns:
+        Aynı sözlük, sürüm 4 şeklinde.
+    """
+    ham_veri["veri_surumu"] = 4
+    for tedarikci in ham_veri["tedarikciler"]:
+        tedarikci["vkn"] = None
+        tedarikci["durum"] = TedarikciDurumu.AKTIF.value
+        tedarikci["vade_gun"] = None
+        tedarikci["irtibat_kisileri"] = []
+    for siparis in ham_veri["siparisler"]:
+        siparis["vade_gun"] = None
+    for fatura in ham_veri["faturalar"]:
+        fatura["tedarikci_vkn"] = None
+    return ham_veri
+
+
 # Sürüm → o sürümden bir sonrakine dönüştüren fonksiyon (E162). Biçimi
 # değiştiren her paket buraya bir satır ve bir fonksiyon ekler.
 DONUSUMLER: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     1: surum_1den_2ye,
     2: surum_2den_3e,
+    3: surum_3ten_4e,
 }
 
 
@@ -600,7 +648,7 @@ def yukle(dosya_yolu: str | Path) -> dict[str, Any]:
     Dosya yoksa boş veriyle başlar (ilk açılış, F4). Dosya bozuksa asla
     boş başlamaz, DepolamaError verir; dosyaya dokunulmaz (F2).
     Eski sürümlü dosya önce yedeklenir (_yedek_al), sonra DONUSUMLER
-    tablosundaki adımlar sırayla çalışır (1→2→3 …) ve dosya programın
+    tablosundaki adımlar sırayla çalışır (1→2→3→4 …) ve dosya programın
     sürümüne gelir (E162). Yeni paketler sadece tabloya satır ekler.
 
     Args:

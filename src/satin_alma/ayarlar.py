@@ -77,8 +77,8 @@ KALEM_NO_ARTISI = 10
 # İş tarihleri ve ekrandaki saat bu dilimde; olay ve oluşturma zamanı UTC
 # saklanır (E155).
 SAAT_DILIMI = "Europe/Istanbul"
-# Fatura vadesi verilmezse kullanılan gün; Tedarikçi kartı paketinde
-# varsayılanın kaynağı tedarikçinin kartı olur (E166).
+# Yeni tedarikçi kartının vadesi (gün); kartında ya da siparişinde vade
+# olmayan eski kayıtlarda faturanın varsayılanı da budur (E166, E173).
 VARSAYILAN_VADE_GUN = 30
 # Vade gününün üst sınırı; büyük değer vade tarihini takvim dışına taşır
 # (OverflowError) ve yaşlandırmayı çökertir (E171).
@@ -86,7 +86,7 @@ AZAMI_VADE_GUN = 365
 # Yaşlandırma dilimlerinin üst sınırları (gün): 1-30, 31-60, 61-90, 90+
 # (E167).
 YASLANDIRMA_DILIMLERI = (30, 60, 90)
-VERI_SURUMU = 3
+VERI_SURUMU = 4
 # Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
 # terminalin bulunduğu klasördeki varsayılan ad kullanılır.
 VERI_DOSYASI = Path(os.environ.get("SATIN_ALMA_VERI", "veri.json"))

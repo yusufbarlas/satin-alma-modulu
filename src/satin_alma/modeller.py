@@ -42,6 +42,18 @@ class TalepDurumu(EtiketliEnum):
     REDDEDILDI = "REDDEDILDI", "Reddedildi"
 
 
+class TedarikciDurumu(EtiketliEnum):
+    """Tedarikçi kartının durumu (E173).
+
+    BLOKE yeni teklif, sipariş ve faturayı engeller; PASIF yeni teklif ve
+    siparişi engeller. Açık işlerin kapanışı (mal kabul, ödeme) serbesttir.
+    """
+
+    AKTIF = "AKTIF", "Aktif"
+    BLOKE = "BLOKE", "Bloke"
+    PASIF = "PASIF", "Pasif"
+
+
 class TeklifDurumu(EtiketliEnum):
     """Teklifin durumu."""
 
@@ -110,10 +122,28 @@ def gecisi_dogrula(
 
 
 @dataclass
+class IrtibatKisisi:
+    """Tedarikçideki irtibat kişisi; kartın içinde liste (has-a, B1 OCPR).
+
+    Attributes:
+        ad: Zorunlu, ör. "Ayşe".
+        soyad: Zorunlu, ör. "Yılmaz".
+        telefon: İsteğe bağlı, ör. "0212 555 00 00".
+        eposta: İsteğe bağlı; ajan teklif isteğini buraya gönderir (E133).
+    """
+
+    ad: str
+    soyad: str
+    telefon: str | None = None
+    eposta: str | None = None
+
+
+@dataclass
 class Tedarikci:
     """Tedarikçi ana verisi (iş ortağı kartı).
 
-    Belge değil, ana veridir; bu yüzden kayit_tarihi ve durum alanı yoktur.
+    Belge değil, ana veridir; bu yüzden kayit_tarihi yoktur. Durum
+    değişikliklerinin gerekçesi ve zamanı olaylarda tutulur (E152, E173).
 
     Attributes:
         tedarikci_kodu: Sistemin verdiği kod, ör. "TED-0001".
@@ -121,12 +151,22 @@ class Tedarikci:
         firma_adi: Resmi unvan; isteğe bağlı, verilmezse None.
         olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
             dilimli); eski kayıtlarda None = bilinmiyor (E155).
+        vkn: 10 haneli VKN ya da 11 haneli TCKN, ör. "1234567890"; yeni
+            kartta zorunlu, eski kartlarda None (E173).
+        durum: AKTIF, BLOKE ya da PASIF (TedarikciDurumu).
+        vade_gun: Ödeme vadesi (gün); siparişe kopyalanır. Yeni kartta
+            verilmezse VARSAYILAN_VADE_GUN, eski kartlarda None (E173).
+        irtibat_kisileri: IrtibatKisisi listesi; boş başlar.
     """
 
     tedarikci_kodu: str
     tedarikci_adi: str
     firma_adi: str | None = None
     olusturma_zamani: datetime | None = None
+    vkn: str | None = None
+    durum: TedarikciDurumu = TedarikciDurumu.AKTIF
+    vade_gun: int | None = None
+    irtibat_kisileri: list[IrtibatKisisi] = field(default_factory=list)
 
 
 @dataclass
@@ -270,6 +310,8 @@ class Siparis:
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
         olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
             dilimli); eski kayıtlarda None = bilinmiyor (E155).
+        vade_gun: Tedarikçi kartından kopyalanan vade (gün); faturanın
+            varsayılanı. Eski kayıtlarda None (E173).
     """
 
     siparis_no: str
@@ -279,6 +321,7 @@ class Siparis:
     durum: SiparisDurumu = SiparisDurumu.TASLAK
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
     olusturma_zamani: datetime | None = None
+    vade_gun: int | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -543,6 +586,8 @@ class Fatura:
             (E166).
         olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
             dilimli); eski kayıtlarda None = bilinmiyor (E155).
+        tedarikci_vkn: Faturanın üstündeki tedarikçi VKN'si (beyan);
+            isteğe bağlı, kartla karşılaştırılır (E173).
     """
 
     fatura_no: str
@@ -559,6 +604,7 @@ class Fatura:
     belge_tarihi: date | None = None
     vade_gun: int | None = None
     olusturma_zamani: datetime | None = None
+    tedarikci_vkn: str | None = None
 
     def vade_tarihi(self) -> date | None:
         """Faturanın son ödeme gününü hesaplar: belge tarihi + vade günü.
