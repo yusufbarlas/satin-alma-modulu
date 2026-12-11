@@ -1287,103 +1287,114 @@ def menu_yaslandirma(servis: SatinAlmaServisi) -> None:
 
 MENU_AYRACI = "=" * 40
 
-MENU_SECENEKLERI = [
-    (None, "Talep ve teklif", None),
-    ("1", "Talep aç", menu_talep_ac),
-    ("2", "Talep onayla", menu_talep_onayla),
-    ("3", "Talep reddet", menu_talep_reddet),
-    ("4", "Teklif kaydet", menu_teklif_kaydet),
-    ("5", "Teklif reddet", menu_teklif_reddet),
-    (None, "Sipariş", None),
-    ("6", "Tedarikçi ekle", menu_tedarikci_ekle),
-    ("7", "Sipariş aç (talepten ya da talepsiz)", menu_siparis_ac),
-    ("8", "Tekliften sipariş aç", menu_tekliften_siparis_ac),
-    ("9", "Sipariş onayla", menu_siparis_onayla),
-    (None, "Mal kabul ve fatura", None),
-    ("10", "Mal kabul", menu_mal_kabul),
-    ("11", "Fatura", menu_fatura),
-    ("12", "Fatura ayrıntısı / bloke nedeni", menu_fatura_ayrintisi),
-    ("13", "Faturayı serbest bırak", menu_serbest_birak),
-    ("14", "Faturayı reddet", menu_reddet),
-    ("15", "Karantina kararı", menu_karantina_karari),
-    (None, "Ödeme", None),
-    ("16", "Ödeme kaydet", menu_odeme_kaydet),
-    (None, "Bekleyen işler", None),
-    ("17", "Bekleyen faturalar (mal bekleyen)", menu_bekleyen_faturalar),
-    ("18", "Bloke faturalar", menu_bloke_faturalar),
-    ("19", "Karantinadakiler", menu_karantinadakiler),
-    ("20", "Ödeme bekleyen faturalar", menu_odeme_bekleyen_faturalar),
-    (None, "İptaller (zincir tersten)", None),
-    ("21", "Ödeme iptal", menu_odeme_iptal),
-    ("22", "Fatura iptal", menu_fatura_iptal),
-    ("23", "Mal kabul iptal", menu_mal_kabul_iptal),
-    ("24", "Sipariş iptal", menu_siparis_iptal),
-    ("25", "Teklif iptal", menu_teklif_iptal),
-    ("26", "Talep iptal", menu_talep_iptal),
-    (None, "Raporlar", None),
-    ("27", "Vadesi geçen faturalar (yaşlandırma)", menu_yaslandirma),
+MenuFonksiyonu = Callable[[SatinAlmaServisi], object]
+
+MENU_AGACI: list[tuple[str, str, list[tuple[str, str, MenuFonksiyonu]]]] = [
+    (
+        "1",
+        "Ana veri",
+        [
+            ("1", "Tedarikçi ekle", menu_tedarikci_ekle),
+        ],
+    ),
+    (
+        "2",
+        "Satın alma",
+        [
+            ("1", "Talep aç", menu_talep_ac),
+            ("2", "Talep onayla", menu_talep_onayla),
+            ("3", "Talep reddet", menu_talep_reddet),
+            ("4", "Teklif kaydet", menu_teklif_kaydet),
+            ("5", "Teklif reddet", menu_teklif_reddet),
+            ("6", "Sipariş aç (talepten ya da talepsiz)", menu_siparis_ac),
+            ("7", "Tekliften sipariş aç", menu_tekliften_siparis_ac),
+            ("8", "Sipariş onayla", menu_siparis_onayla),
+            ("9", "Sipariş iptal", menu_siparis_iptal),
+            ("10", "Teklif iptal", menu_teklif_iptal),
+            ("11", "Talep iptal", menu_talep_iptal),
+        ],
+    ),
+    (
+        "3",
+        "Teslimat",
+        [
+            ("1", "Mal kabul", menu_mal_kabul),
+            ("2", "Karantina kararı", menu_karantina_karari),
+            ("3", "Mal kabul iptal", menu_mal_kabul_iptal),
+        ],
+    ),
+    (
+        "4",
+        "Fatura ve ödeme",
+        [
+            ("1", "Fatura", menu_fatura),
+            ("2", "Fatura ayrıntısı / bloke nedeni", menu_fatura_ayrintisi),
+            ("3", "Faturayı serbest bırak", menu_serbest_birak),
+            ("4", "Faturayı reddet", menu_reddet),
+            ("5", "Ödeme kaydet", menu_odeme_kaydet),
+            ("6", "Ödeme iptal", menu_odeme_iptal),
+            ("7", "Fatura iptal", menu_fatura_iptal),
+        ],
+    ),
+    (
+        "6",
+        "Listeler",
+        [
+            ("1", "Bekleyen faturalar (mal bekleyen)", menu_bekleyen_faturalar),
+            ("2", "Bloke faturalar", menu_bloke_faturalar),
+            ("3", "Karantinadakiler", menu_karantinadakiler),
+            ("4", "Ödeme bekleyen faturalar", menu_odeme_bekleyen_faturalar),
+            ("5", "Vadesi geçen faturalar (yaşlandırma)", menu_yaslandirma),
+        ],
+    ),
 ]
 
 
-def menuyu_yazdir() -> None:
-    """Ana menüyü ayraç, grup başlıkları ve numaralarla ekrana yazar.
+def menuyu_yazdir(
+    baslik: str, secenekler: list[tuple[str, str]], sifir_metni: str
+) -> None:
+    """Bir menüyü ayraç, başlık ve numaralı seçeneklerle ekrana yazar.
 
-    Numarası None olan satır grup başlığıdır (seçilemez); en altta
-    " 0 - Çıkış" durur.
+    Ana menü de alt menüler de bunu kullanır; en alttaki 0 satırının
+    metnini çağıran verir ("Çıkış" ya da "Ana menüye dön").
+
+    Args:
+        baslik: Menünün adı, ör. "Satın alma".
+        secenekler: (numara, ad) çiftleri, ör. [("1", "Talep aç")].
+        sifir_metni: 0 seçeneğinin metni.
     """
     print()
     print(MENU_AYRACI)
-    for numara, baslik, _ in MENU_SECENEKLERI:
-        if numara is None:
-            print(f"— {baslik} —")
-        else:
-            print(f"{numara:>2} - {baslik}")
-    print(" 0 - Çıkış")
+    print(f"— {baslik} —")
+    for numara, ad in secenekler:
+        print(f"{numara:>2} - {ad}")
+    print(f" 0 - {sifir_metni}")
 
 
-def menu_fonksiyonu_bul(
-    secim: str,
-) -> Callable[[SatinAlmaServisi], object] | None:
-    """Seçilen numaranın menü fonksiyonunu bulur.
+def alt_menuyu_calistir(
+    servis: SatinAlmaServisi,
+    baslik: str,
+    secenekler: list[tuple[str, str, MenuFonksiyonu]],
+) -> None:
+    """Bir grubun alt menüsünü "0" seçilene kadar döndürür.
 
-    Returns:
-        Menü fonksiyonu; numara yoksa ya da grup başlığıysa None.
+    İşlem bitince aynı alt menüde kalınır. İşlemin hatası (SatinAlmaError)
+    ya da vazgeçme (Vazgecildi) burada yakalanır; "0" ana menüye döner.
     """
-    secilen = None
-    for numara, _, menu_fonksiyonu in MENU_SECENEKLERI:
-        if numara == secim:
-            secilen = menu_fonksiyonu
-    return secilen
-
-
-def menuyu_baslat() -> None:
-    """Programı açar ve ana menüyü "0" seçilene kadar döndürür.
-
-    Açılışta veri dosyası okunamazsa (DepolamaError, 10a, 10c) mesaj verip
-    durur. Menü fonksiyonlarının yakalamadığı bütün hatalar (ör. sipariş
-    zaten onaylı) tek except SatinAlmaError ile yakalanır; mesaj gösterilir
-    ve menüye dönülür (E99). Kullanıcı bir numara sorusunu boş geçerse
-    Vazgecildi burada yakalanır ve menüye dönülür (E132). Genel except
-    Exception yok. Seçenekler akış sırasıyla gruplanır (talep → ödeme →
-    listeler → iptaller); numarası None olan satır grup başlığıdır,
-    seçilemez. Her menünün üstünde ayraç çizgisi durur; önceki işlemin
-    sonucu menüden ayrı okunur (E132 bulgu 7).
-    """
-    try:
-        servis = SatinAlmaServisi(VERI_DOSYASI)
-    except DepolamaError as hata:
-        hata_yaz(hata)
-        return
+    yazdirilacaklar: list[tuple[str, str]] = []
+    for numara, ad, _ in secenekler:
+        yazdirilacaklar.append((numara, ad))
 
     while True:
-        menuyu_yazdir()
+        menuyu_yazdir(baslik, yazdirilacaklar, "Ana menüye dön")
         secim = input("Seçiminiz: ").strip()
-
         if secim == "0":
-            print("Çıkış yapılıyor...")
             return
 
-        secilen = menu_fonksiyonu_bul(secim)
+        secilen = None
+        for numara, _, menu_fonksiyonu in secenekler:
+            if numara == secim:
+                secilen = menu_fonksiyonu
         if secilen is None:
             hata_yaz("Geçersiz seçim.")
             continue
@@ -1393,4 +1404,41 @@ def menuyu_baslat() -> None:
         except SatinAlmaError as hata:
             hata_yaz(hata)
         except Vazgecildi:
-            print("Ana menüye dönülüyor.")
+            print("Menüye dönülüyor.")
+
+
+def menuyu_baslat() -> None:
+    """Programı açar ve ana menüyü "0" seçilene kadar döndürür.
+
+    Açılışta veri dosyası okunamazsa (DepolamaError, 10a, 10c) mesaj verip
+    durur. Ana menüde sadece gruplar (MENU_AGACI) durur; seçilen grubun
+    alt menüsünü alt_menuyu_calistir açar, işlem hataları ve vazgeçme
+    orada yakalanır (E99, E132). Genel except Exception yok. Her menünün
+    üstünde ayraç çizgisi durur (E132 bulgu 7). Alt menüler E164 / E174.
+    """
+    try:
+        servis = SatinAlmaServisi(VERI_DOSYASI)
+    except DepolamaError as hata:
+        hata_yaz(hata)
+        return
+
+    gruplar: list[tuple[str, str]] = []
+    for numara, baslik, _ in MENU_AGACI:
+        gruplar.append((numara, baslik))
+
+    while True:
+        menuyu_yazdir("Ana menü", gruplar, "Çıkış")
+        secim = input("Seçiminiz: ").strip()
+        if secim == "0":
+            print("Çıkış yapılıyor...")
+            return
+
+        secilen_grup = None
+        for numara, baslik, secenekler in MENU_AGACI:
+            if numara == secim:
+                secilen_grup = (baslik, secenekler)
+        if secilen_grup is None:
+            hata_yaz("Geçersiz seçim.")
+            continue
+
+        alt_menuyu_calistir(servis, secilen_grup[0], secilen_grup[1])
