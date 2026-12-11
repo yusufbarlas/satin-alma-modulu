@@ -21,6 +21,7 @@ from satin_alma.ayarlar import (
     OLAY_DOSYASI_ADI,
     ONEKLER,
     TOLERANSLAR,
+    Gerekce,
     IskontoTuru,
     KapidaRedNedeni,
     KarantinaNedeni,
@@ -338,7 +339,7 @@ class SatinAlmaServisi:
         self,
         gerekce: str,
         notu: str | None,
-        gecerli_gerekceler: dict[str, str],
+        gecerli_gerekceler: tuple[Gerekce, ...],
         kod: str,
     ) -> None:
         """Gerekçe kodunu ve DIGER'in notunu kontrol eder.
@@ -349,7 +350,7 @@ class SatinAlmaServisi:
         Args:
             gerekce: Seçilen gerekçe kodu, ör. "MUKERRER_GIRIS".
             notu: Açıklama; gerekçe DIGER ise zorunlu.
-            gecerli_gerekceler: O işlemin gerekçe sözlüğü,
+            gecerli_gerekceler: O işlemin izinli gerekçeleri,
                 ör. IPTAL_GEREKCELERI["FATURA"].
             kod: Hata kodu; çağıran metot verir (E129): 7c, 12a, 15c.
 

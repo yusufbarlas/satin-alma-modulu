@@ -119,78 +119,117 @@ TOLERANSLAR = {
     },
 }
 
-KARAR_GEREKCELERI = {
-    "SERBEST": {
-        "FIYAT_FARKI_ONAYLANDI": "Fiyat farkı onaylandı",
-        "TEDARIKCI_INDIRIMI": "Tedarikçi habersiz indirim yaptı",
-        "YONETICI_ONAYI": "Yönetici onayı",
-        "DIGER": "Diğer",
-    },
-    "REDDEDILDI": {
-        "FIYAT_HATALI": "Faturadaki fiyat hatalı",
-        "MIKTAR_HATALI": "Faturadaki miktar hatalı",
-        "MAL_TESLIM_EDILMEDI": "Mal teslim edilmedi",
-        "DIGER": "Diğer",
-    },
-    "TALEP_RED": {
-        "BUTCE_YOK": "Bütçe yok",
-        "IHTIYAC_YOK": "İhtiyaç yok",
-        "STOKTA_VAR": "Malzeme stokta var",
-        "DIGER": "Diğer",
-    },
-    "TEKLIF_RED": {
-        "DAHA_IYI_TEKLIF_VAR": "Daha iyi bir teklif var",
-        "TESLIM_SURESI_UYGUN_DEGIL": "Teslim süresi uygun değil",
-        "SARTLAR_UYGUN_DEGIL": "Teklif şartları uygun değil",
-        "DIGER": "Diğer",
-    },
+
+class Gerekce(EtiketliEnum):
+    """Karar, iptal ve karantina kararlarının gerekçe kodu (E164).
+
+    Bütün işlemlerin gerekçeleri tek listede; her işlemin izinli kodları
+    aşağıdaki gruplarda. Ortak kodlar (DIGER, MUKERRER_GIRIS) bir kez
+    tanımlanır. Değer JSON'a aynen yazılır, etiket sadece ekranda görünür.
+    """
+
+    FIYAT_FARKI_ONAYLANDI = "FIYAT_FARKI_ONAYLANDI", "Fiyat farkı onaylandı"
+    TEDARIKCI_INDIRIMI = "TEDARIKCI_INDIRIMI", "Tedarikçi habersiz indirim yaptı"
+    YONETICI_ONAYI = "YONETICI_ONAYI", "Yönetici onayı"
+    FIYAT_HATALI = "FIYAT_HATALI", "Faturadaki fiyat hatalı"
+    MIKTAR_HATALI = "MIKTAR_HATALI", "Faturadaki miktar hatalı"
+    MAL_TESLIM_EDILMEDI = "MAL_TESLIM_EDILMEDI", "Mal teslim edilmedi"
+    BUTCE_YOK = "BUTCE_YOK", "Bütçe yok"
+    IHTIYAC_YOK = "IHTIYAC_YOK", "İhtiyaç yok"
+    STOKTA_VAR = "STOKTA_VAR", "Malzeme stokta var"
+    DAHA_IYI_TEKLIF_VAR = "DAHA_IYI_TEKLIF_VAR", "Daha iyi bir teklif var"
+    TESLIM_SURESI_UYGUN_DEGIL = (
+        "TESLIM_SURESI_UYGUN_DEGIL",
+        "Teslim süresi uygun değil",
+    )
+    SARTLAR_UYGUN_DEGIL = "SARTLAR_UYGUN_DEGIL", "Teklif şartları uygun değil"
+    YANLIS_TEDARIKCI_SECILDI = "YANLIS_TEDARIKCI_SECILDI", "Yanlış tedarikçi seçildi"
+    YANLIS_SIPARIS_SECILDI = "YANLIS_SIPARIS_SECILDI", "Yanlış sipariş seçildi"
+    YANLIS_FATURA_SECILDI = "YANLIS_FATURA_SECILDI", "Yanlış fatura seçildi"
+    MIKTAR_FIYAT_YANLIS_GIRILDI = (
+        "MIKTAR_FIYAT_YANLIS_GIRILDI",
+        "Miktar / fiyat yanlış girildi",
+    )
+    MIKTAR_YANLIS_GIRILDI = "MIKTAR_YANLIS_GIRILDI", "Miktar yanlış girildi"
+    TUTAR_YANLIS_GIRILDI = "TUTAR_YANLIS_GIRILDI", "Tutar yanlış girildi"
+    MUKERRER_GIRIS = "MUKERRER_GIRIS", "Mükerrer giriş"
+    VAZGECILDI = "VAZGECILDI", "Vazgeçildi"
+    BANKA_IADESI = "BANKA_IADESI", "Banka ödemeyi iade etti"
+    FAZLA_KABUL_EDILMEDI = "FAZLA_KABUL_EDILMEDI", "Fazla miktar kabul edilmedi"
+    DIGER = "DIGER", "Diğer"
+
+
+# İşlem başına izinli gerekçeler. tuple: sıra menüdeki sıradır (DIGER en
+# sonda) ve değişmez; "kod in grup" kontrolü aynı çalışır (E164, E168).
+KARAR_GEREKCELERI: dict[str, tuple[Gerekce, ...]] = {
+    "SERBEST": (
+        Gerekce.FIYAT_FARKI_ONAYLANDI,
+        Gerekce.TEDARIKCI_INDIRIMI,
+        Gerekce.YONETICI_ONAYI,
+        Gerekce.DIGER,
+    ),
+    "REDDEDILDI": (
+        Gerekce.FIYAT_HATALI,
+        Gerekce.MIKTAR_HATALI,
+        Gerekce.MAL_TESLIM_EDILMEDI,
+        Gerekce.DIGER,
+    ),
+    "TALEP_RED": (
+        Gerekce.BUTCE_YOK,
+        Gerekce.IHTIYAC_YOK,
+        Gerekce.STOKTA_VAR,
+        Gerekce.DIGER,
+    ),
+    "TEKLIF_RED": (
+        Gerekce.DAHA_IYI_TEKLIF_VAR,
+        Gerekce.TESLIM_SURESI_UYGUN_DEGIL,
+        Gerekce.SARTLAR_UYGUN_DEGIL,
+        Gerekce.DIGER,
+    ),
 }
 
-IPTAL_GEREKCELERI = {
-    "SIPARIS": {
-        "YANLIS_TEDARIKCI_SECILDI": "Yanlış tedarikçi seçildi",
-        "MIKTAR_FIYAT_YANLIS_GIRILDI": "Miktar / fiyat yanlış girildi",
-        "MUKERRER_GIRIS": "Mükerrer giriş",
-        "VAZGECILDI": "Siparişten vazgeçildi",
-        "DIGER": "Diğer",
-    },
-    "MAL_KABUL": {
-        "YANLIS_SIPARIS_SECILDI": "Yanlış sipariş seçildi",
-        "MIKTAR_YANLIS_GIRILDI": "Miktar yanlış girildi",
-        "MUKERRER_GIRIS": "Mükerrer giriş",
-        "DIGER": "Diğer",
-    },
-    "FATURA": {
-        "YANLIS_SIPARIS_SECILDI": "Yanlış sipariş seçildi",
-        "MIKTAR_FIYAT_YANLIS_GIRILDI": "Miktar / fiyat yanlış girildi",
-        "MUKERRER_GIRIS": "Mükerrer giriş",
-        "DIGER": "Diğer",
-    },
-    "TALEP": {
-        "MIKTAR_YANLIS_GIRILDI": "Miktar yanlış girildi",
-        "MUKERRER_GIRIS": "Mükerrer giriş",
-        "VAZGECILDI": "Talepten vazgeçildi",
-        "DIGER": "Diğer",
-    },
-    "TEKLIF": {
-        "YANLIS_TEDARIKCI_SECILDI": "Yanlış tedarikçi seçildi",
-        "MIKTAR_FIYAT_YANLIS_GIRILDI": "Miktar / fiyat yanlış girildi",
-        "MUKERRER_GIRIS": "Mükerrer giriş",
-        "DIGER": "Diğer",
-    },
-    "ODEME": {
-        "YANLIS_FATURA_SECILDI": "Yanlış fatura seçildi",
-        "TUTAR_YANLIS_GIRILDI": "Tutar yanlış girildi",
-        "MUKERRER_GIRIS": "Mükerrer giriş",
-        "BANKA_IADESI": "Banka ödemeyi iade etti",
-        "DIGER": "Diğer",
-    },
+IPTAL_GEREKCELERI: dict[str, tuple[Gerekce, ...]] = {
+    "SIPARIS": (
+        Gerekce.YANLIS_TEDARIKCI_SECILDI,
+        Gerekce.MIKTAR_FIYAT_YANLIS_GIRILDI,
+        Gerekce.MUKERRER_GIRIS,
+        Gerekce.VAZGECILDI,
+        Gerekce.DIGER,
+    ),
+    "MAL_KABUL": (
+        Gerekce.YANLIS_SIPARIS_SECILDI,
+        Gerekce.MIKTAR_YANLIS_GIRILDI,
+        Gerekce.MUKERRER_GIRIS,
+        Gerekce.DIGER,
+    ),
+    "FATURA": (
+        Gerekce.YANLIS_SIPARIS_SECILDI,
+        Gerekce.MIKTAR_FIYAT_YANLIS_GIRILDI,
+        Gerekce.MUKERRER_GIRIS,
+        Gerekce.DIGER,
+    ),
+    "TALEP": (
+        Gerekce.MIKTAR_YANLIS_GIRILDI,
+        Gerekce.MUKERRER_GIRIS,
+        Gerekce.VAZGECILDI,
+        Gerekce.DIGER,
+    ),
+    "TEKLIF": (
+        Gerekce.YANLIS_TEDARIKCI_SECILDI,
+        Gerekce.MIKTAR_FIYAT_YANLIS_GIRILDI,
+        Gerekce.MUKERRER_GIRIS,
+        Gerekce.DIGER,
+    ),
+    "ODEME": (
+        Gerekce.YANLIS_FATURA_SECILDI,
+        Gerekce.TUTAR_YANLIS_GIRILDI,
+        Gerekce.MUKERRER_GIRIS,
+        Gerekce.BANKA_IADESI,
+        Gerekce.DIGER,
+    ),
 }
 
 # v2: "KABUL" grubu eklenir (IHTIYAC_VAR_SIPARIS_REVIZE, DIGER).
-KARANTINA_KARAR_GEREKCELERI = {
-    "IADE": {
-        "FAZLA_KABUL_EDILMEDI": "Fazla miktar kabul edilmedi",
-        "DIGER": "Diğer",
-    },
+KARANTINA_KARAR_GEREKCELERI: dict[str, tuple[Gerekce, ...]] = {
+    "IADE": (Gerekce.FAZLA_KABUL_EDILMEDI, Gerekce.DIGER),
 }

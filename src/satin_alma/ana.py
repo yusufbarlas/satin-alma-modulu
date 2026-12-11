@@ -21,6 +21,7 @@ from satin_alma.ayarlar import (
     KARAR_GEREKCELERI,
     ODEME_YONTEMLERI,
     VERI_DOSYASI,
+    Gerekce,
 )
 from satin_alma.eslestirme import EslestirmeSonucu
 from satin_alma.hatalar import (
@@ -150,19 +151,20 @@ def secenek_sor(secenekler: dict[K, str], soru: str) -> K:
         hata_yaz(f"Geçersiz numara; 1 ile {len(kodlar)} arasında olmalı.")
 
 
-def gerekce_sor(gerekceler: dict[str, str]) -> tuple[str, str | None]:
+def gerekce_sor(gerekceler: tuple[Gerekce, ...]) -> tuple[Gerekce, str | None]:
     """Gerekçeyi numarayla seçtirir, sonra isteğe bağlı not sorar.
 
-    "DIGER seçildiyse not zorunlu" kuralını servis kontrol eder (E62);
-    burada sadece sorulur.
+    Ekranda her kodun Türkçe etiketi görünür (E141). "DIGER seçildiyse not
+    zorunlu" kuralını servis kontrol eder (E62); burada sadece sorulur.
 
     Args:
-        gerekceler: O işlemin gerekçe sözlüğü, ör. IPTAL_GEREKCELERI["FATURA"].
+        gerekceler: O işlemin izinli gerekçeleri, ör. IPTAL_GEREKCELERI["FATURA"].
 
     Returns:
         (gerekçe kodu, not) ikilisi; not boşsa None.
     """
-    kod = secenek_sor(gerekceler, "Gerekçe numarası: ")
+    secenekler = {gerekce: gerekce.etiket for gerekce in gerekceler}
+    kod = secenek_sor(secenekler, "Gerekçe numarası: ")
     notu = bos_ise_none(input("Not (boş bırakılabilir): "))
     return kod, notu
 
