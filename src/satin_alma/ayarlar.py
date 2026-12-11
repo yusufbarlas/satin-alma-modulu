@@ -168,6 +168,11 @@ class Gerekce(EtiketliEnum):
     VAZGECILDI = "VAZGECILDI", "Vazgeçildi"
     BANKA_IADESI = "BANKA_IADESI", "Banka ödemeyi iade etti"
     FAZLA_KABUL_EDILMEDI = "FAZLA_KABUL_EDILMEDI", "Fazla miktar kabul edilmedi"
+    KALITE_SORUNU = "KALITE_SORUNU", "Kalite sorunu"
+    TESLIMAT_SORUNU = "TESLIMAT_SORUNU", "Teslimat sorunu"
+    ODEME_ANLASMAZLIGI = "ODEME_ANLASMAZLIGI", "Ödeme anlaşmazlığı"
+    FAALIYET_DURDU = "FAALIYET_DURDU", "Firma faaliyetini durdurdu"
+    SORUN_GIDERILDI = "SORUN_GIDERILDI", "Sorun giderildi"
     DIGER = "DIGER", "Diğer"
 
 
@@ -196,6 +201,26 @@ KARAR_GEREKCELERI: dict[str, tuple[Gerekce, ...]] = {
         Gerekce.DAHA_IYI_TEKLIF_VAR,
         Gerekce.TESLIM_SURESI_UYGUN_DEGIL,
         Gerekce.SARTLAR_UYGUN_DEGIL,
+        Gerekce.DIGER,
+    ),
+}
+
+# Tedarikçi durum değişikliğinin izinli gerekçeleri; anahtar hedef durum
+# (E173, E174).
+TEDARIKCI_DURUM_GEREKCELERI: dict[str, tuple[Gerekce, ...]] = {
+    "BLOKE": (
+        Gerekce.KALITE_SORUNU,
+        Gerekce.TESLIMAT_SORUNU,
+        Gerekce.ODEME_ANLASMAZLIGI,
+        Gerekce.DIGER,
+    ),
+    "PASIF": (
+        Gerekce.FAALIYET_DURDU,
+        Gerekce.MUKERRER_GIRIS,
+        Gerekce.DIGER,
+    ),
+    "AKTIF": (
+        Gerekce.SORUN_GIDERILDI,
         Gerekce.DIGER,
     ),
 }

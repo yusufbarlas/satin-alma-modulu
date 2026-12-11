@@ -196,6 +196,8 @@ def _tedarikci_cevir(sozluk: dict[str, Any]) -> Tedarikci:
         irtibat_kisileri=[
             _irtibat_kisisi_cevir(kisi) for kisi in sozluk["irtibat_kisileri"]
         ],
+        durum_gerekcesi=sozluk["durum_gerekcesi"],
+        durum_notu=sozluk["durum_notu"],
     )
 
 
@@ -584,8 +586,8 @@ def surum_3ten_4e(ham_veri: dict[str, Any]) -> dict[str, Any]:
 
     Sadece ekler, uydurmaz (T12): tedarikçiye vkn ve vade_gun None
     (bilinmiyor), durum AKTIF (eski kartların hepsi kullanılıyordu),
-    irtibat_kisileri boş; siparişe vade_gun, faturaya tedarikci_vkn None.
-    Etiket doğrudan 4 yazılır. Dosyaya yazmaz.
+    irtibat_kisileri boş, durum gerekçesi ve notu None; siparişe vade_gun,
+    faturaya tedarikci_vkn None. Etiket doğrudan 4 yazılır. Dosyaya yazmaz.
 
     Args:
         ham_veri: json.load'un döndürdüğü sürüm 3 sözlüğü.
@@ -599,6 +601,8 @@ def surum_3ten_4e(ham_veri: dict[str, Any]) -> dict[str, Any]:
         tedarikci["durum"] = TedarikciDurumu.AKTIF.value
         tedarikci["vade_gun"] = None
         tedarikci["irtibat_kisileri"] = []
+        tedarikci["durum_gerekcesi"] = None
+        tedarikci["durum_notu"] = None
     for siparis in ham_veri["siparisler"]:
         siparis["vade_gun"] = None
     for fatura in ham_veri["faturalar"]:

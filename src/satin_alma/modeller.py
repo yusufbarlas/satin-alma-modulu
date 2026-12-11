@@ -88,6 +88,14 @@ TEKLIF_DURUM_GECISLERI = {
     TeklifDurumu.ACIK: [TeklifDurumu.REDDEDILDI],
     TeklifDurumu.REDDEDILDI: [],
 }
+
+# Tedarikçi kartı: bloke ve pasif geri alınabilir; pasiften blokeye geçiş
+# yok (kullanılmayan kart bloke edilmez, E173).
+TEDARIKCI_DURUM_GECISLERI = {
+    TedarikciDurumu.AKTIF: [TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF],
+    TedarikciDurumu.BLOKE: [TedarikciDurumu.AKTIF, TedarikciDurumu.PASIF],
+    TedarikciDurumu.PASIF: [TedarikciDurumu.AKTIF],
+}
 D = TypeVar("D", bound=EtiketliEnum)
 
 
@@ -157,6 +165,10 @@ class Tedarikci:
         vade_gun: Ödeme vadesi (gün); siparişe kopyalanır. Yeni kartta
             verilmezse VARSAYILAN_VADE_GUN, eski kartlarda None (E173).
         irtibat_kisileri: IrtibatKisisi listesi; boş başlar.
+        durum_gerekcesi: Son durum değişikliğinin gerekçesi
+            (TEDARIKCI_DURUM_GEREKCELERI), ör. "KALITE_SORUNU"; SAP'de
+            satıcı kartındaki bloke nedeni. Değişikliğin zamanı olaylarda.
+        durum_notu: Gerekçe açıklaması; DIGER seçildiyse zorunlu.
     """
 
     tedarikci_kodu: str
@@ -167,6 +179,20 @@ class Tedarikci:
     durum: TedarikciDurumu = TedarikciDurumu.AKTIF
     vade_gun: int | None = None
     irtibat_kisileri: list[IrtibatKisisi] = field(default_factory=list)
+    durum_gerekcesi: str | None = None
+    durum_notu: str | None = None
+
+    def durum_degistir(self, yeni_durum: TedarikciDurumu) -> None:
+        """Durumu TEDARIKCI_DURUM_GECISLERI'ndeki izinli geçişe göre değiştirir.
+
+        Raises:
+            IslemYapilamazError: Geçişe izin yoksa (26b; servis önce 29b ile
+                kontrol eder, bu güvenlik ağıdır).
+        """
+        gecisi_dogrula(
+            self.tedarikci_kodu, self.durum, yeni_durum, TEDARIKCI_DURUM_GECISLERI
+        )
+        self.durum = yeni_durum
 
 
 @dataclass

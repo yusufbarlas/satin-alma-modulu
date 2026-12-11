@@ -22,6 +22,7 @@ from satin_alma.ayarlar import (
     ODEME_YONTEMLERI,
     OLAY_DOSYASI_ADI,
     ONEKLER,
+    TEDARIKCI_DURUM_GEREKCELERI,
     TOLERANSLAR,
     VARSAYILAN_VADE_GUN,
     YASLANDIRMA_DILIMLERI,
@@ -46,6 +47,7 @@ from satin_alma.hatalar import (
     KayitBulunamadiError,
 )
 from satin_alma.modeller import (
+    TEDARIKCI_DURUM_GECISLERI,
     Fatura,
     FaturaDurumu,
     FaturaKalemi,
@@ -64,6 +66,7 @@ from satin_alma.modeller import (
     TalepDurumu,
     TalepKalemi,
     Tedarikci,
+    TedarikciDurumu,
     Teklif,
     TeklifDurumu,
     TeklifKalemi,
@@ -384,8 +387,8 @@ class SatinAlmaServisi:
             (belge türü, belge no) → (durum ya da None, iptal edildi mi).
         """
         ozet: DurumOzeti = {}
-        for tedarikci_kodu in self.tedarikciler:
-            ozet[("tedarikci", tedarikci_kodu)] = (None, False)
+        for tedarikci_kodu, tedarikci in self.tedarikciler.items():
+            ozet[("tedarikci", tedarikci_kodu)] = (tedarikci.durum, False)
         for no, talep in self.talepler.items():
             ozet[("talep", no)] = (talep.durum, talep.iptal_bilgisi.iptal_edildi)
         for no, teklif in self.teklifler.items():
@@ -919,6 +922,73 @@ class SatinAlmaServisi:
         self._kaydet(simdi)
         return kisi
 
+    def tedarikci_durumu_degistir(
+        self,
+        tedarikci_kodu: str,
+        yeni_durum: TedarikciDurumu,
+        gerekce: str,
+        notu: str | None = None,
+    ) -> Tedarikci:
+        """Kartı bloke eder, pasife alır ya da yeniden aktif yapar (E173).
+
+        BLOKE yeni teklif, sipariş ve faturayı; PASIF yeni teklif ve
+        siparişi engeller. Açık siparişin mal kabulü ve ödeme serbesttir.
+        Gerekçe kartta durur; değişikliğin zamanı olaylar.jsonl'a yazılır.
+
+        Args:
+            tedarikci_kodu: Kart, ör. "TED-0001".
+            yeni_durum: Hedef durum.
+            gerekce: TEDARIKCI_DURUM_GEREKCELERI[yeni_durum] içinden kod.
+            notu: Açıklama; DIGER seçildiyse zorunlu.
+
+        Returns:
+            Durumu değişmiş Tedarikci.
+
+        Raises:
+            KayitBulunamadiError: Kart yoksa (29a).
+            IslemYapilamazError: Geçişe izin yoksa, ör. zaten BLOKE (29b).
+            GecersizGirisError: Gerekçe izinli değilse ya da DIGER'de not
+                boşsa (29c).
+        """
+        simdi = self.saat()
+        tedarikci = self.tedarikci_bul(tedarikci_kodu)
+        if yeni_durum not in TEDARIKCI_DURUM_GECISLERI[tedarikci.durum]:
+            raise IslemYapilamazError(
+                f"{tedarikci.tedarikci_kodu}: {tedarikci.durum.etiket} → "
+                f"{yeni_durum.etiket} geçişine izin yok",
+                kod="29b",
+            )
+        self._gerekceyi_dogrula(
+            gerekce, notu, TEDARIKCI_DURUM_GEREKCELERI[yeni_durum], kod="29c"
+        )
+        tedarikci.durum_degistir(yeni_durum)
+        tedarikci.durum_gerekcesi = gerekce
+        tedarikci.durum_notu = notu
+        self._kaydet(simdi)
+        return tedarikci
+
+    def _tedarikci_kullanilabilir(
+        self,
+        tedarikci_kodu: str,
+        engelli_durumlar: tuple[TedarikciDurumu, ...],
+        kod: str,
+    ) -> None:
+        """Kartın durumu bu işleme izin veriyor mu? Vermiyorsa durdurur.
+
+        Kodu çağıran metot verir (E129): siparis_ac 2h, teklif_kaydet 19i,
+        fatura_kaydet 5m.
+
+        Raises:
+            IslemYapilamazError: Kartın durumu engelli_durumlar'daysa.
+        """
+        tedarikci = self.tedarikciler[tedarikci_kodu]
+        if tedarikci.durum in engelli_durumlar:
+            raise IslemYapilamazError(
+                f"{tedarikci.tedarikci_kodu} ({tedarikci.tedarikci_adi}) "
+                f"{tedarikci.durum.etiket.lower()}; bu işlem yapılamaz",
+                kod=kod,
+            )
+
     def talep_ac(
         self,
         talep_eden: str,
@@ -1204,6 +1274,9 @@ class SatinAlmaServisi:
         """
         simdi = self.saat()
         self._kayit_bul(self.tedarikciler, tedarikci_kodu, kod="19a")
+        self._tedarikci_kullanilabilir(
+            tedarikci_kodu, (TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF), "19i"
+        )
 
         hazir_kalemler = []
         bagli_talep_kalemleri = []
@@ -1597,6 +1670,9 @@ class SatinAlmaServisi:
         """
         simdi = self.saat()
         self._kayit_bul(self.tedarikciler, tedarikci_kodu, kod="2a")
+        self._tedarikci_kullanilabilir(
+            tedarikci_kodu, (TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF), "2h"
+        )
 
         hazir_kalemler = []
         bagli_talep_kalemleri = []
@@ -2243,6 +2319,9 @@ class SatinAlmaServisi:
         """
         simdi = self.saat()
         siparis = self._faturalanabilir_siparis(siparis_no)
+        self._tedarikci_kullanilabilir(
+            siparis.tedarikci_kodu, (TedarikciDurumu.BLOKE,), "5m"
+        )
         if not tedarikci_fatura_no or not tedarikci_fatura_no.strip():
             raise GecersizGirisError(
                 "Tedarikçi fatura no boş olamaz",

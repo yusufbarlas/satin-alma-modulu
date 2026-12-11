@@ -29,6 +29,8 @@ def _surum_3_hali(ham_veri: dict[str, Any]) -> dict[str, Any]:
         del tedarikci["durum"]
         del tedarikci["vade_gun"]
         del tedarikci["irtibat_kisileri"]
+        del tedarikci["durum_gerekcesi"]
+        del tedarikci["durum_notu"]
     for siparis in ham_veri["siparisler"]:
         del siparis["vade_gun"]
     for fatura in ham_veri["faturalar"]:

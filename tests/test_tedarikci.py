@@ -1,10 +1,15 @@
 """Tedarikçi kartı testleri (v2b Paket 2, E173, E174).
 
 VKN / TCKN doğrulaması (1b, 1c), mükerrer VKN (1d), kart vadesi (1e),
-benzer ad uyarısı, kart güncelleme ve irtibat kişisi (1f, 1g, 29a).
+benzer ad uyarısı, kart güncelleme ve irtibat kişisi (1f, 1g, 29a),
+bloke / pasif (29b, 29c, 2h, 19i, 5m).
 Başlangıç verisinde TED-0001 (ABC Kırtasiye, VKN 1234567890) ve TED-0002
 (XYZ Bilişim, VKN 4840847211) vardır.
 """
+
+import json
+from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -14,7 +19,7 @@ from satin_alma.hatalar import (
     IslemYapilamazError,
     KayitBulunamadiError,
 )
-from satin_alma.modeller import IrtibatKisisi
+from satin_alma.modeller import IrtibatKisisi, TedarikciDurumu
 from satin_alma.servis import SatinAlmaServisi
 from satin_alma.vergi_no import vergi_no_dogrula
 
@@ -205,3 +210,146 @@ def test_irtibat_kisisi_gecersiz_bilgiyle_eklenmez(servis, ad, soyad, eposta, ko
 
     assert hata_bilgisi.value.kod == kod
     assert servis.tedarikci_bul("TED-0001").irtibat_kisileri == []
+
+
+KALEM = {
+    "malzeme_adi": "A4 kağıt",
+    "miktar": Decimal("1"),
+    "birim": "adet",
+    "birim_fiyat": Decimal("100"),
+    "kategori": "SARF",
+}
+TEST_TARIHI = date(2026, 11, 2)
+
+
+@pytest.mark.parametrize(
+    ("yol", "gerekceler"),
+    [
+        ([TedarikciDurumu.BLOKE], ["KALITE_SORUNU"]),
+        ([TedarikciDurumu.PASIF], ["FAALIYET_DURDU"]),
+        (
+            [TedarikciDurumu.BLOKE, TedarikciDurumu.AKTIF],
+            ["TESLIMAT_SORUNU", "SORUN_GIDERILDI"],
+        ),
+        (
+            [TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF],
+            ["ODEME_ANLASMAZLIGI", "MUKERRER_GIRIS"],
+        ),
+        (
+            [TedarikciDurumu.PASIF, TedarikciDurumu.AKTIF],
+            ["FAALIYET_DURDU", "SORUN_GIDERILDI"],
+        ),
+    ],
+)
+def test_izinli_durum_gecisleri(servis, yol, gerekceler):
+    """E173 — izinli geçişler; son gerekçe kartta durur."""
+    for yeni_durum, gerekce in zip(yol, gerekceler, strict=True):
+        servis.tedarikci_durumu_degistir("TED-0001", yeni_durum, gerekce)
+
+    tedarikci = servis.tedarikci_bul("TED-0001")
+    assert tedarikci.durum == yol[-1]
+    assert tedarikci.durum_gerekcesi == gerekceler[-1]
+
+
+@pytest.mark.parametrize(
+    ("ilk", "yeni"),
+    [
+        (None, TedarikciDurumu.AKTIF),  # zaten aktif
+        (TedarikciDurumu.BLOKE, TedarikciDurumu.BLOKE),  # zaten bloke
+        (TedarikciDurumu.PASIF, TedarikciDurumu.BLOKE),  # pasif bloke edilmez
+    ],
+)
+def test_izinsiz_durum_gecisi_29b(servis, ilk, yeni):
+    """29b — geçiş tablosunda olmayan değişiklik reddedilir."""
+    if ilk is not None:
+        servis.tedarikci_durumu_degistir("TED-0001", ilk, "DIGER", notu="deneme")
+
+    with pytest.raises(IslemYapilamazError) as hata_bilgisi:
+        servis.tedarikci_durumu_degistir("TED-0001", yeni, "DIGER", notu="deneme")
+
+    assert hata_bilgisi.value.kod == "29b"
+
+
+@pytest.mark.parametrize(
+    ("gerekce", "notu"),
+    [
+        ("SORUN_GIDERILDI", None),  # blokeye izinli değil
+        ("DIGER", None),  # not zorunlu
+        ("DIGER", "  "),
+    ],
+)
+def test_bloke_gerekcesi_izinsizse_29c_durum_degismez(servis, gerekce, notu):
+    """29c — gerekçe hedef durumun listesinde değilse ya da DIGER notsuzsa."""
+    with pytest.raises(GecersizGirisError) as hata_bilgisi:
+        servis.tedarikci_durumu_degistir(
+            "TED-0001", TedarikciDurumu.BLOKE, gerekce, notu=notu
+        )
+
+    assert hata_bilgisi.value.kod == "29c"
+    assert servis.tedarikci_bul("TED-0001").durum == TedarikciDurumu.AKTIF
+
+
+def test_durum_degisikligi_olay_kaydina_yazilir(servis, veri_dosyasi):
+    """E173 — durum değişikliğinin zamanı olaylar.jsonl'da (E143)."""
+    servis.tedarikci_durumu_degistir("TED-0001", TedarikciDurumu.BLOKE, "KALITE_SORUNU")
+
+    satirlar = (veri_dosyasi.parent / "olaylar.jsonl").read_text(encoding="utf-8")
+    son_olay = json.loads(satirlar.splitlines()[-1])
+    assert son_olay["olay"] == "DURUM_DEGISTI"
+    assert son_olay["belge_turu"] == "tedarikci"
+    assert son_olay["belge_no"] == "TED-0001"
+    assert (son_olay["eski_durum"], son_olay["yeni_durum"]) == ("AKTIF", "BLOKE")
+
+
+def test_bloke_tedarikciye_teklif_siparis_fatura_engellenir_mal_kabul_serbest(
+    servis,
+):
+    """2h, 19i, 5m — bloke kart yeni teklif, sipariş ve fatura almaz; açık
+    siparişin malı yine de kabul edilir (E38)."""
+    servis.tedarikci_durumu_degistir("TED-0001", TedarikciDurumu.BLOKE, "KALITE_SORUNU")
+
+    for islem, kod in [
+        (lambda: servis.siparis_ac("TED-0001", [KALEM], tarih=TEST_TARIHI), "2h"),
+        (lambda: servis.teklif_kaydet("TED-0001", [KALEM], tarih=TEST_TARIHI), "19i"),
+    ]:
+        with pytest.raises(IslemYapilamazError) as hata_bilgisi:
+            islem()
+        assert hata_bilgisi.value.kod == kod
+
+    mal_kabul = servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [{"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")}],
+        tarih=TEST_TARIHI,
+    )
+    assert mal_kabul.mal_kabul.mal_kabul_no == "MKB-0001"
+
+    with pytest.raises(IslemYapilamazError) as hata_bilgisi:
+        servis.fatura_kaydet(
+            "SAS-0001",
+            "F-1",
+            [
+                {
+                    "siparis_kalem_no": 10,
+                    "miktar": Decimal("10"),
+                    "birim_fiyat": Decimal("100"),
+                }
+            ],
+            tarih=TEST_TARIHI,
+            belge_tarihi=TEST_TARIHI,
+        )
+    assert hata_bilgisi.value.kod == "5m"
+    assert servis.faturalar == {}
+
+
+def test_pasif_tedarikciye_siparis_engellenir_fatura_serbest(servis, sas1_faturasi_kur):
+    """2h — pasif kart yeni sipariş almaz; açık siparişin faturası kaydedilir."""
+    servis.tedarikci_durumu_degistir(
+        "TED-0001", TedarikciDurumu.PASIF, "FAALIYET_DURDU"
+    )
+
+    with pytest.raises(IslemYapilamazError) as hata_bilgisi:
+        servis.siparis_ac("TED-0001", [KALEM], tarih=TEST_TARIHI)
+    assert hata_bilgisi.value.kod == "2h"
+
+    fatura = sas1_faturasi_kur(servis, TEST_TARIHI)
+    assert fatura.fatura_no == "FTR-0001"
