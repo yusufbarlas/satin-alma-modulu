@@ -1,7 +1,7 @@
 """Tarihler paketi testleri (v2b, E155-E157, E165-E167).
 
 Saat (tek an, gece yarısı), oluşturma zamanı, belge tarihi kuralları
-(4j, 4k, 5j, 5l, 17b, 19g, 19h, 20j) ve vade (5k). Servis fixture'ı
+(4j, 4k, 5j, 5l, 17b, 19g, 19h, 20j), vade (5k) ve yaşlandırma. Servis fixture'ı
 SabitSaat ile kurulur: başlangıç 02.11.2026 09:00 İstanbul (06:00 UTC);
 ortak siparişler (SAS-0001 … SAS-0005) bu günde kayıtlı.
 """
@@ -14,7 +14,7 @@ import pytest
 
 from satin_alma.ayarlar import VARSAYILAN_VADE_GUN
 from satin_alma.hatalar import GecersizGirisError, IslemYapilamazError
-from satin_alma.servis import SatinAlmaServisi
+from satin_alma.servis import SatinAlmaServisi, yaslandirma_dilimi
 
 TALEP_KALEMI = {
     "malzeme_adi": "Defter",
@@ -230,3 +230,50 @@ def test_istenen_teslim_tarihi_kayittan_once_olamaz_17b(servis):
     gecerli = dict(TALEP_KALEMI, istenen_teslim_tarihi=date(2026, 11, 20))
     talep = servis.talep_ac("Muhasebe", [gecerli])
     assert talep.talep_kalemleri[0].istenen_teslim_tarihi == date(2026, 11, 20)
+
+
+@pytest.mark.parametrize(
+    ("gecikme_gun", "dilim"),
+    [
+        (None, "Vade bilinmiyor"),
+        (-3, "Vadesi gelmedi"),
+        (0, "Vadesi gelmedi"),
+        (1, "1-30"),
+        (30, "1-30"),
+        (31, "31-60"),
+        (75, "61-90"),
+        (91, "90+"),
+    ],
+)
+def test_yaslandirma_dilimi_gecikme_gunune_gore(gecikme_gun, dilim):
+    """E167 — dilim sınırları dahil: 30 → 1-30, 31 → 31-60."""
+    assert yaslandirma_dilimi(gecikme_gun) == dilim
+
+
+def test_yaslandirma_vadesi_en_cok_gecen_ustte(servis, saat, sas1_faturasi_kur):
+    """E167 — 02.11 tarihli, 30 gün vadeli fatura 02.12'de vadeye gelir;
+    45 gün sonra (17.12) gecikme 15 gün, dilim 1-30; kalan borç tam tutar."""
+    sas1_faturasi_kur(servis, date(2026, 11, 2))
+    saat.ileri_al(gun=45)
+
+    satirlar = servis.fatura_yaslandirma()
+
+    assert len(satirlar) == 1
+    assert satirlar[0].fatura_no == "FTR-0001"
+    assert satirlar[0].vade_tarihi == date(2026, 12, 2)
+    assert satirlar[0].gecikme_gun == 15
+    assert satirlar[0].dilim == "1-30"
+    assert satirlar[0].kalan_borc == Decimal("2000")
+
+
+def test_eski_faturada_vade_bilinmiyor_dilimine_duser(servis, saat, sas1_faturasi_kur):
+    """E155, E166 — dönüşümden gelen faturada belge tarihi yok; vade
+    hesaplanamaz, satır "Vade bilinmiyor" diliminde kalır."""
+    fatura = sas1_faturasi_kur(servis, date(2026, 11, 2))
+    fatura.belge_tarihi = None
+
+    satirlar = servis.fatura_yaslandirma()
+
+    assert satirlar[0].vade_tarihi is None
+    assert satirlar[0].gecikme_gun is None
+    assert satirlar[0].dilim == "Vade bilinmiyor"

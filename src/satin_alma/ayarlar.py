@@ -80,6 +80,9 @@ SAAT_DILIMI = "Europe/Istanbul"
 # Fatura vadesi verilmezse kullanılan gün; Tedarikçi kartı paketinde
 # varsayılanın kaynağı tedarikçinin kartı olur (E166).
 VARSAYILAN_VADE_GUN = 30
+# Yaşlandırma dilimlerinin üst sınırları (gün): 1-30, 31-60, 61-90, 90+
+# (E167).
+YASLANDIRMA_DILIMLERI = (30, 60, 90)
 VERI_SURUMU = 3
 # Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
 # terminalin bulunduğu klasördeki varsayılan ad kullanılır.

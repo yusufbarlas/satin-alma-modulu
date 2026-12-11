@@ -23,6 +23,7 @@ from satin_alma.ayarlar import (
     ONEKLER,
     TOLERANSLAR,
     VARSAYILAN_VADE_GUN,
+    YASLANDIRMA_DILIMLERI,
     Gerekce,
     IskontoTuru,
     KapidaRedNedeni,
@@ -93,6 +94,57 @@ class MalKabulSonucu:
     mal_kabul: MalKabul
     kova_sonuclari: dict[int, KovaSonucu]
     eslesen_faturalar: list[str] = field(default_factory=list)
+
+
+@dataclass
+class YaslandirmaSatiri:
+    """Yaşlandırma listesinin bir satırı; saklanmaz (E167).
+
+    Vadesi geçen borç gecikme gününe göre dilime düşer; satın almacı ve
+    muhasebe önce en eski borca bakar (SAP'de satıcı yaşlandırma raporu).
+
+    Attributes:
+        fatura_no: Fatura numarası, ör. "FTR-0001".
+        siparis_no: Faturanın siparişi, ör. "SAS-0001".
+        vade_tarihi: Son ödeme günü; eski faturada None.
+        gecikme_gun: Bugün − vade (gün); vadesi gelmediyse 0 ya da eksi;
+            vade bilinmiyorsa None.
+        kalan_borc: Ödenmemiş tutar.
+        dilim: "Vadesi gelmedi", "1-30", "31-60", "61-90", "90+" ya da
+            "Vade bilinmiyor".
+    """
+
+    fatura_no: str
+    siparis_no: str
+    vade_tarihi: date | None
+    gecikme_gun: int | None
+    kalan_borc: Decimal
+    dilim: str
+
+
+def yaslandirma_dilimi(gecikme_gun: int | None) -> str:
+    """Gecikme gününün düştüğü yaşlandırma dilimini bulur (E167).
+
+    Dilim sınırları ayarlardan gelir (YASLANDIRMA_DILIMLERI = 30, 60, 90):
+    1-30, 31-60, 61-90, 90+.
+
+    Args:
+        gecikme_gun: Bugün − vade (gün) ya da None.
+
+    Returns:
+        Dilim adı, ör. 45 → "31-60", 0 → "Vadesi gelmedi", None →
+        "Vade bilinmiyor".
+    """
+    if gecikme_gun is None:
+        return "Vade bilinmiyor"
+    if gecikme_gun <= 0:
+        return "Vadesi gelmedi"
+    alt_sinir = 1
+    for ust_sinir in YASLANDIRMA_DILIMLERI:
+        if gecikme_gun <= ust_sinir:
+            return f"{alt_sinir}-{ust_sinir}"
+        alt_sinir = ust_sinir + 1
+    return f"{YASLANDIRMA_DILIMLERI[-1]}+"
 
 
 @dataclass
@@ -2767,6 +2819,37 @@ class SatinAlmaServisi:
             if self.fatura_kalan_borc(fatura.fatura_no) > 0:
                 bekleyenler.append(fatura)
         return bekleyenler
+
+    def fatura_yaslandirma(self) -> list[YaslandirmaSatiri]:
+        """Ödeme bekleyen faturaları vadeye göre yaşlandırır (E167).
+
+        Gecikme = bugün − vade tarihi (gün). En çok geciken en üstte;
+        vadesi bilinmeyen eski faturalar en sonda.
+
+        Returns:
+            YaslandirmaSatiri listesi; ödeme bekleyen fatura yoksa boş.
+        """
+        bugun = self.bugun()
+        satirlar = []
+        for fatura in self.odeme_bekleyen_faturalari_listele():
+            vade_tarihi = fatura.vade_tarihi()
+            gecikme_gun = None
+            if vade_tarihi is not None:
+                gecikme_gun = (bugun - vade_tarihi).days
+            satirlar.append(
+                YaslandirmaSatiri(
+                    fatura_no=fatura.fatura_no,
+                    siparis_no=fatura.siparis_no,
+                    vade_tarihi=vade_tarihi,
+                    gecikme_gun=gecikme_gun,
+                    kalan_borc=self.fatura_kalan_borc(fatura.fatura_no),
+                    dilim=yaslandirma_dilimi(gecikme_gun),
+                )
+            )
+        satirlar.sort(
+            key=lambda satir: (satir.gecikme_gun is None, -(satir.gecikme_gun or 0))
+        )
+        return satirlar
 
     def fatura_ayrintisini_hesapla(self, fatura_no: str) -> EslestirmeSonucu:
         """Faturanın bloke ayrıntısını (Bulgu'ları) yeniden hesaplar.
