@@ -6,6 +6,7 @@ davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
 tablosuna bağlar (E144).
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -18,7 +19,7 @@ from satin_alma.hatalar import (
 
 def test_onayli_fatura_tam_odenince_listeden_cikar(servis, sas1_faturasi_kur):
     """K1 — ONAYLANDI faturayı tam öde: kalan 0, listeden çıkar (O3, O6)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     kaydedilen_fatura = sas1_faturasi_kur(servis, test_tarihi)
     assert servis.odeme_bekleyen_faturalari_listele() == [kaydedilen_fatura]
 
@@ -37,7 +38,7 @@ def test_onayli_fatura_tam_odenince_listeden_cikar(servis, sas1_faturasi_kur):
 
 def test_kismi_odemede_kalan_borc_hesaplanir(servis, sas1_faturasi_kur):
     """K2 — kısmi ödeme: 2000'in 600'ü; kalan 1400, listede kalır (O3)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     kaydedilen_fatura = sas1_faturasi_kur(servis, test_tarihi)
 
     servis.odeme_kaydet(
@@ -55,7 +56,7 @@ def test_kismi_odemede_kalan_borc_hesaplanir(servis, sas1_faturasi_kur):
 
 def test_kalan_borcu_asan_odeme_kabul_edilmez(servis, sas1_faturasi_kur):
     """K3 — kalan borcu aşan ödeme: 23e; ödeme oluşmaz (O3, O4)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     sas1_faturasi_kur(servis, test_tarihi)
     servis.odeme_kaydet(
         "TED-0001",
@@ -81,7 +82,7 @@ def test_kalan_borcu_asan_odeme_kabul_edilmez(servis, sas1_faturasi_kur):
 
 def test_bloke_fatura_odenmez_serbest_birakilinca_odenir(servis, sas1_faturasi_kur):
     """K4 — BLOKE fatura ödenmez (23c); serbest bırakılınca ödenir (O1)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     kaydedilen_fatura = sas1_faturasi_kur(
         servis, test_tarihi, k10_fiyati=Decimal("103")
     )
@@ -113,7 +114,7 @@ def test_bloke_fatura_odenmez_serbest_birakilinca_odenir(servis, sas1_faturasi_k
 
 def test_baska_tedarikcinin_faturasi_odenmez(servis, sas1_faturasi_kur):
     """K5 — başka tedarikçinin faturası ödenmez: 23d (O2)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     sas1_faturasi_kur(servis, test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
@@ -130,7 +131,7 @@ def test_baska_tedarikcinin_faturasi_odenmez(servis, sas1_faturasi_kur):
 
 def test_tek_odemeyle_iki_fatura_kapanir(servis, sas1_faturasi_kur):
     """K6 — tek ödemeyle aynı tedarikçinin iki faturası kapanır (O2)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     sas1_faturasi_kur(servis, test_tarihi)
     servis.mal_kabul_kaydet(
         "SAS-0002",

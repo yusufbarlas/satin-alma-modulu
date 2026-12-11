@@ -6,6 +6,7 @@ davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
 tablosuna bağlar (E144).
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -21,7 +22,7 @@ def test_tam_eslesmede_fatura_onaylanir(servis):
     bloke nedeni olmamalı; her kalem MKB-0001'den kendi miktarı kadar
     kapanmalı (E5, E41).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         siparis_no="SAS-0001",
         kalemler=[
@@ -74,7 +75,7 @@ def test_fiyat_yuksekse_fatura_bloke_olur(servis):
     İzin 2 TL (YUZDE); k10 FIYAT_YUKSEK, k20 sorunsuz ama tek kalem bütün
     faturayı bloke eder; neden kodu sadece k10'dan gelir (E5, E29).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -107,7 +108,7 @@ def test_fiyat_yuksekse_fatura_bloke_olur(servis):
 
 def test_faturalanan_kabulden_fazlaysa_miktar_fazla_bulgusu_cikar(servis):
     """A3 — miktar fazla: 8 kabul edildi, 10 faturalandı → MIKTAR_FAZLA (E25, R1)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -145,7 +146,7 @@ def test_bloke_fatura_gerekceyle_serbest_birakilir(servis):
     FIYAT_FARKI_ONAYLANDI gerekçesiyle serbest bırakılır. serbest_birak
     değer döndürmez; aynı fatura nesnesinin alanlarına bakılır (E113).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -188,7 +189,7 @@ def test_reddedilen_fatura_aktif_sayilmaz_yeni_fatura_girilir(servis):
     A2 kurulur, FTR-0001 FIYAT_HATALI gerekçesiyle reddedilir. Tedarikçi
     doğru fiyatla yeni fatura (F-1002) keser; 5c engellemez, ONAYLANDI.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -248,7 +249,7 @@ def test_once_gelen_fatura_mal_gelince_kendiliginden_onaylanir(servis):
     faturayı kendisi eşleştirir: fatura ONAYLANDI olur ve mal kabul sonucu
     onu eşleşen faturalarda bildirir (E18, R2).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     kaydedilen_fatura = servis.fatura_kaydet(
         "SAS-0001",
         "F-1001",
@@ -303,7 +304,7 @@ def test_fiyat_toleransi_sinirlari(
     (102,00) geçer, sınır dahildir. B2: 1 kuruş üstü (102,01) FIYAT_YUKSEK.
     B3: alt sınırın altı (97,99) FIYAT_DUSUK.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -333,7 +334,7 @@ def test_kucuk_fark_esiginin_altindaki_fark_yok_sayilir(servis):
 
     Yüzde izni 0,009; eşik 10 TL ÷ 1.000 = 0,01 → izin 0,01, onaylanır.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0004",
         [
@@ -360,7 +361,7 @@ def test_kucuk_fark_esiginin_altindaki_fark_yok_sayilir(servis):
 
 def test_tl_tavani_yuzdeden_kucukse_izni_belirler(servis):
     """B5 — TL tavanı belirler: izin 50 TL ÷ 5 = 10, fatura 10.011 (E33)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0003",
         [
@@ -391,7 +392,7 @@ def test_tanimsiz_alt_sinirda_dusuk_fiyata_bakilmaz(servis):
     SARF test toleransı, fiyat alt sınırının iki sınırı boş (None).
     100 TL'lik kaleme 90 TL fatura gelir; onaylanır (E29, Karar 2c).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     alt_siniri_bos_tolerans = ToleransKopyasi(
         fazla_teslimat_yuzde=Decimal("10"),
         fazla_teslimat_tl=Decimal("500"),
@@ -447,7 +448,7 @@ def test_fiyatlar_iskonto_dusulmus_net_fiyatla_karsilastirilir(servis):
 
     Fatura iskontosuz 0,45; net fiyatlar eşit, onaylanır.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0004",
         [
@@ -478,7 +479,7 @@ def test_ayar_degisse_de_siparisteki_tolerans_kopyasi_gecer(servis):
     SAS-0001 %2 kopyayla açıldı; fatura 101,50 onaylanır. Aynı fatura,
     üst sınırı %1'e indirilmiş yeni bir siparişte bloke olur (Karar 1b, E47).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -552,7 +553,7 @@ def test_ayar_degisse_de_siparisteki_tolerans_kopyasi_gecer(servis):
 
 def test_kalem_fiyatlari_yer_degistirirse_fatura_bloke_olur(servis):
     """B9 — kalem yer değiştirme: k10 250, k20 100 faturalanır (E29)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -588,7 +589,7 @@ def test_tutar_iskontodan_sonra_tek_kez_yuvarlanir(servis):
 
     Ara yuvarlama yapılsaydı 93,00 çıkardı.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0005",
         [
@@ -622,7 +623,7 @@ def test_sifir_alt_sinir_hic_izin_yok_demektir(servis):
     eşiğine çıkar (10 ÷ 5 = 2); 9.997 < 9.998 → FIYAT_DUSUK. Alt sınır
     tanımsız olsaydı onaylanırdı (B6) (E29, E40, Karar 2c).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     sifir_alt_tolerans = ToleransKopyasi(
         fazla_teslimat_yuzde=Decimal("2"),
         fazla_teslimat_tl=Decimal("1000"),
@@ -679,7 +680,7 @@ def test_bloke_nedeni_ayrintisi_faturayi_degistirmez(servis):
     A2 kurulur. Ayrıntıda tek Bulgu var: k10, beklenen 100, gerçekleşen
     103, izin 2 (YUZDE), FIYAT_YUKSEK; k20'de Bulgu yok.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [

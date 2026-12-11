@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import TypeVar
 
@@ -136,15 +137,15 @@ class IptalBilgisi:
         iptal_edildi: Belge iptal edildiyse True.
         iptal_gerekcesi: IPTAL_GEREKCELERI'ndeki kod, ör. "VAZGECILDI".
         iptal_notu: Serbest açıklama; DIGER seçildiyse zorunlu (servis kontrol eder).
-        iptal_tarihi: İptal tarihi, ör. "2026-11-02".
+        iptal_tarihi: İptal tarihi, ör. date(2026, 11, 2).
     """
 
     iptal_edildi: bool = False
     iptal_gerekcesi: str | None = None
     iptal_notu: str | None = None
-    iptal_tarihi: str | None = None
+    iptal_tarihi: date | None = None
 
-    def iptal_et(self, gerekce: str, notu: str | None, tarih: str) -> None:
+    def iptal_et(self, gerekce: str, notu: str | None, tarih: date) -> None:
         """Belgeyi iptal edilmiş olarak işaretler; değer döndürmez.
 
         Gerekçenin listede olup olmadığını model kontrol etmez, servis
@@ -153,7 +154,7 @@ class IptalBilgisi:
         Args:
             gerekce: İptal gerekçesi kodu, ör. "VAZGECILDI".
             notu: Açıklama ya da None (`not` ayrılmış kelime olduğu için notu).
-            tarih: İptal tarihi, ör. "2026-11-02"; servis verir (E53).
+            tarih: İptal tarihi, ör. date(2026, 11, 2); servis verir (E53).
 
         Raises:
             IslemYapilamazError: Belge zaten iptal edilmişse (8b, 9b, 11b).
@@ -261,7 +262,7 @@ class Siparis:
         siparis_no: Sistemin verdiği numara, ör. "SAS-0001".
         tedarikci_kodu: Tedarikçinin kodu, ör. "TED-0001"; sonradan değişmez (E42).
         siparis_kalemleri: SiparisKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Kayıt tarihi (posting date), ör. "2026-11-02" (E53).
+        kayit_tarihi: Kayıt tarihi (posting date), ör. date(2026, 11, 2) (E53).
         durum: "TASLAK" ya da "ONAYLANDI".
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
     """
@@ -269,7 +270,7 @@ class Siparis:
     siparis_no: str
     tedarikci_kodu: str
     siparis_kalemleri: list[SiparisKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: SiparisDurumu = SiparisDurumu.TASLAK
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
 
@@ -367,7 +368,7 @@ class MalKabul:
     mal_kabul_no: str
     siparis_no: str
     mal_kabul_kalemleri: list[MalKabulKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     mal_kabul_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
 
@@ -386,7 +387,7 @@ class KarantinaKarari:
         miktar: Karar verilen miktar; kısmi olabilir, ör. Decimal("3").
         karar_gerekcesi: KARANTINA_KARAR_GEREKCELERI kodu,
             ör. "FAZLA_KABUL_EDILMEDI".
-        kayit_tarihi: Kararın günü, ör. "2026-11-02" (E53).
+        kayit_tarihi: Kararın günü, ör. date(2026, 11, 2) (E53).
         karar_notu: Açıklama; DIGER seçildiyse zorunlu (servis kontrol eder).
     """
 
@@ -395,7 +396,7 @@ class KarantinaKarari:
     karar: str
     miktar: Decimal
     karar_gerekcesi: str
-    kayit_tarihi: str
+    kayit_tarihi: date
     karar_notu: str | None = None
 
 
@@ -499,13 +500,13 @@ class Fatura:
         tedarikci_fatura_no: Tedarikçinin kendi fatura numarası, ör. "F-1001".
         siparis_no: Faturanın bağlı olduğu sipariş, ör. "SAS-0001".
         fatura_kalemleri: FaturaKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Sisteme girildiği gün, ör. "2026-11-02" (E53).
+        kayit_tarihi: Sisteme girildiği gün, ör. date(2026, 11, 2) (E53).
         durum: ESLESME_BEKLIYOR, ONAYLANDI, BLOKE, SERBEST ya da REDDEDILDI.
         bloke_neden_kodlari: Son eşleştirmenin neden kodları; boş başlar (E36).
         karar_gerekcesi: Serbest bırak / reddet gerekçesi (KARAR_GEREKCELERI).
         karar_notu: Karar açıklaması; DIGER seçildiyse zorunlu (servis kontrol eder).
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
-        karar_tarihi: Serbest bırak / reddet günü, ör. "2026-11-02"; karar
+        karar_tarihi: Serbest bırak / reddet günü, ör. date(2026, 11, 2); karar
         verilene kadar None (E113).
     """
 
@@ -513,13 +514,13 @@ class Fatura:
     tedarikci_fatura_no: str
     siparis_no: str
     fatura_kalemleri: list[FaturaKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: FaturaDurumu = FaturaDurumu.ESLESME_BEKLIYOR
     bloke_neden_kodlari: list[BulguNedeni] = field(default_factory=list)
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
-    karar_tarihi: str | None = None
+    karar_tarihi: date | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -582,7 +583,7 @@ class Talep:
         talep_eden: Talebi yapan kişi ya da birim (serbest metin, zorunlu;
             v3'te kullanıcı).
         talep_kalemleri: TalepKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Kayıt tarihi, ör. "2026-11-02" (E53).
+        kayit_tarihi: Kayıt tarihi, ör. date(2026, 11, 2) (E53).
         durum: "TASLAK", "ONAYLANDI" ya da "REDDEDILDI".
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
         karar_gerekcesi: Red gerekçesi (KARAR_GEREKCELERI["TALEP_RED"]);
@@ -594,12 +595,12 @@ class Talep:
     talep_no: str
     talep_eden: str
     talep_kalemleri: list[TalepKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: TalepDurumu = TalepDurumu.TASLAK
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
-    karar_tarihi: str | None = None
+    karar_tarihi: date | None = None
 
     def durum_degistir(self, yeni_durum: TalepDurumu) -> None:
         """Durumu TALEP_DURUM_GECISLERI'ndeki izinli geçişe göre değiştirir.
@@ -671,7 +672,7 @@ class Teklif:
         teklif_no: Sistemin verdiği numara, ör. "TKL-0001".
         tedarikci_kodu: Teklifi veren tedarikçi, ör. "TED-0001".
         teklif_kalemleri: TeklifKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Kayıt tarihi, ör. "2026-11-02" (E53).
+        kayit_tarihi: Kayıt tarihi, ör. date(2026, 11, 2) (E53).
         durum: "ACIK" ya da "REDDEDILDI".
         tedarikci_teklif_no: Tedarikçinin kendi teklif numarası; isteğe bağlı.
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
@@ -683,13 +684,13 @@ class Teklif:
     teklif_no: str
     tedarikci_kodu: str
     teklif_kalemleri: list[TeklifKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     durum: TeklifDurumu = TeklifDurumu.ACIK
     tedarikci_teklif_no: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
     karar_gerekcesi: str | None = None
     karar_notu: str | None = None
-    karar_tarihi: str | None = None
+    karar_tarihi: date | None = None
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
@@ -747,7 +748,7 @@ class Odeme:
         tedarikci_kodu: Ödenen tedarikçi, ör. "TED-0001".
         odeme_yontemi: ODEME_YONTEMLERI'nden biri: "HAVALE_EFT" ya da "NAKIT".
         odeme_kalemleri: OdemeKalemi listesi; en az 1 kalem.
-        kayit_tarihi: Ödeme günü, ör. "2026-11-02" (E53).
+        kayit_tarihi: Ödeme günü, ör. date(2026, 11, 2) (E53).
         odeme_notu: Açıklama; isteğe bağlı.
         iptal_bilgisi: Boş kurulan iptal kartı (IptalBilgisi).
     """
@@ -756,7 +757,7 @@ class Odeme:
     tedarikci_kodu: str
     odeme_yontemi: OdemeYontemi
     odeme_kalemleri: list[OdemeKalemi]
-    kayit_tarihi: str
+    kayit_tarihi: date
     odeme_notu: str | None = None
     iptal_bilgisi: IptalBilgisi = field(default_factory=IptalBilgisi)
 

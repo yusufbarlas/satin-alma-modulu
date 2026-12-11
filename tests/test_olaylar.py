@@ -6,6 +6,7 @@ tablosuna bağlar (E144).
 """
 
 import json
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -33,10 +34,10 @@ def test_olay_kaydi_olusma_durum_degisikligi_ve_iptali_yazar(servis, tmp_path):
                 "kategori": "SARF",
             }
         ],
-        tarih="2026-11-02",
+        tarih=date(2026, 11, 2),
     )
-    servis.talep_onayla(talep.talep_no, tarih="2026-11-02")
-    servis.talep_iptal_et(talep.talep_no, "VAZGECILDI", tarih="2026-11-03")
+    servis.talep_onayla(talep.talep_no, tarih=date(2026, 11, 2))
+    servis.talep_iptal_et(talep.talep_no, "VAZGECILDI", tarih=date(2026, 11, 3))
 
     olay_dosyasi = tmp_path / "olaylar.jsonl"
     olaylar = [

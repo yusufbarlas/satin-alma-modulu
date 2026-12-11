@@ -599,7 +599,7 @@ class SatinAlmaServisi:
         self,
         talep_eden: str,
         kalemler: list[KalemGirdisi],
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> Talep:
         """Yeni satın alma talebini TASLAK olarak açar, kaydeder ve döndürür.
 
@@ -613,7 +613,7 @@ class SatinAlmaServisi:
             kalemler: Kalem sözlüklerinin listesi. Zorunlu anahtarlar:
                 malzeme_adi, miktar, birim, kategori. İsteğe bağlı:
                 tahmini_birim_fiyat.
-            tarih: "2026-11-02" biçiminde; None ise bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan Talep.
@@ -630,7 +630,7 @@ class SatinAlmaServisi:
             fiyat_zorunlu=False,
         )
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
 
         talep_kalemleri = []
         kalem_no = KALEM_NO_ARTISI
@@ -674,14 +674,14 @@ class SatinAlmaServisi:
         """
         return self._kayit_bul(self.talepler, talep_no, kod="18a")
 
-    def talep_onayla(self, talep_no: str, tarih: str | None = None) -> None:
+    def talep_onayla(self, talep_no: str, tarih: date | None = None) -> None:
         """TASLAK talebi onaylar; onay gerekçesizdir (T2). Değer döndürmez.
 
         Sadece onaylı talepten teklif ve sipariş açılabilir (K2).
 
         Args:
             talep_no: Talep numarası, ör. "TLP-0001".
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Talep yoksa (18a).
@@ -689,7 +689,7 @@ class SatinAlmaServisi:
                 değilse (18b).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         talep = self.talep_bul(talep_no)
         if talep.iptal_bilgisi.iptal_edildi or talep.durum != TalepDurumu.TASLAK:
             raise IslemYapilamazError(
@@ -706,7 +706,7 @@ class SatinAlmaServisi:
         talep_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """TASLAK talebi gerekçeyle reddeder; reddedilen talep kilitlenir (T3).
 
@@ -717,7 +717,7 @@ class SatinAlmaServisi:
             talep_no: Talep numarası, ör. "TLP-0001".
             gerekce: KARAR_GEREKCELERI["TALEP_RED"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Talep yoksa (18a).
@@ -726,7 +726,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         talep = self.talep_bul(talep_no)
         if talep.iptal_bilgisi.iptal_edildi or talep.durum != TalepDurumu.TASLAK:
             raise IslemYapilamazError(
@@ -784,7 +784,7 @@ class SatinAlmaServisi:
         talep_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """Talebi gerekçeyle iptal eder; iptal geri alınmaz.
 
@@ -796,7 +796,7 @@ class SatinAlmaServisi:
             talep_no: Talep numarası, ör. "TLP-0001".
             gerekce: IPTAL_GEREKCELERI["TALEP"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Talep yoksa (18a).
@@ -805,7 +805,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         talep = self.talep_bul(talep_no)
         if talep.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
@@ -827,7 +827,7 @@ class SatinAlmaServisi:
         tedarikci_kodu: str,
         kalemler: list[KalemGirdisi],
         tedarikci_teklif_no: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> Teklif:
         """Tedarikçinin teklifini ACIK olarak kaydeder ve döndürür (E122).
 
@@ -846,7 +846,7 @@ class SatinAlmaServisi:
                 bağlı kalemde: talep_no, talep_kalem_no, miktar, birim_fiyat.
                 İsteğe bağlı: iskonto_turu, iskonto_degeri.
             tedarikci_teklif_no: Tedarikçinin kendi teklif numarası.
-            tarih: "2026-11-02" biçiminde; None ise bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan Teklif.
@@ -890,7 +890,7 @@ class SatinAlmaServisi:
             gorulen_baglar.append(bag)
 
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         if tedarikci_teklif_no is not None:
             tedarikci_teklif_no = tedarikci_teklif_no.strip() or None
 
@@ -973,7 +973,7 @@ class SatinAlmaServisi:
         teklif_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """ACIK teklifi gerekçeyle reddeder; reddedilen teklif kilitlenir.
 
@@ -985,7 +985,7 @@ class SatinAlmaServisi:
             teklif_no: Teklif numarası, ör. "TKL-0001".
             gerekce: KARAR_GEREKCELERI["TEKLIF_RED"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Teklif yoksa (21a).
@@ -994,7 +994,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         teklif = self.teklif_bul(teklif_no)
         if teklif.iptal_bilgisi.iptal_edildi or teklif.durum != TeklifDurumu.ACIK:
             raise IslemYapilamazError(
@@ -1024,7 +1024,7 @@ class SatinAlmaServisi:
         teklif_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """Teklifi gerekçeyle iptal eder; iptal geri alınmaz.
 
@@ -1035,7 +1035,7 @@ class SatinAlmaServisi:
             teklif_no: Teklif numarası, ör. "TKL-0001".
             gerekce: IPTAL_GEREKCELERI["TEKLIF"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Teklif yoksa (21a).
@@ -1044,7 +1044,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         teklif = self.teklif_bul(teklif_no)
         if teklif.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
@@ -1165,7 +1165,7 @@ class SatinAlmaServisi:
         tedarikci_kodu: str,
         kalemler: list[KalemGirdisi],
         tolerans: ToleransKopyasi | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> Siparis:
         """Yeni siparişi TASLAK olarak açar, kaydeder ve döndürür.
 
@@ -1194,7 +1194,7 @@ class SatinAlmaServisi:
                 (tekliften_siparis_ac verir).
             tolerans: Verilirse bütün kalemlere bu ToleransKopyasi
                 kopyalanır; None ise kategorinin ayarları kullanılır.
-            tarih: "2026-11-02" biçiminde; None ise bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan Siparis.
@@ -1244,7 +1244,7 @@ class SatinAlmaServisi:
             )
 
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
 
         siparis_kalemleri = []
         kalem_no = KALEM_NO_ARTISI
@@ -1269,7 +1269,7 @@ class SatinAlmaServisi:
         self,
         teklif_no: str,
         tolerans: ToleransKopyasi | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> Siparis:
         """ACIK tekliften sipariş açar ve döndürür (E122).
 
@@ -1283,7 +1283,7 @@ class SatinAlmaServisi:
         Args:
             teklif_no: Teklif numarası, ör. "TKL-0001".
             tolerans: siparis_ac'a aynen geçer; None ise kategori ayarları.
-            tarih: "2026-11-02" biçiminde; None ise bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan Siparis.
@@ -1531,7 +1531,7 @@ class SatinAlmaServisi:
         kalemler: list[KalemGirdisi],
         tir_kapida: bool = True,
         mal_kabul_notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> MalKabulSonucu:
         """Onaylı siparişe mal kabul kaydeder ve sonucu döndürür.
 
@@ -1549,7 +1549,7 @@ class SatinAlmaServisi:
                 "yanlis_urun_miktari" (Decimal, yoksa 0).
             tir_kapida: Aşırı fazlalık kapıda geri verilebilir mi.
             mal_kabul_notu: İsteğe bağlı not.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             MalKabulSonucu: kaydedilen MalKabul, {sipariş kalem no:
@@ -1566,7 +1566,7 @@ class SatinAlmaServisi:
         """
         siparis = self._mal_kabul_yapilabilir_siparis(siparis_no)
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
 
         siparis_kalemleri = {}
         for siparis_kalemi in siparis.siparis_kalemleri:
@@ -1784,7 +1784,7 @@ class SatinAlmaServisi:
         siparis_no: str,
         tedarikci_fatura_no: str,
         kalemler: list[KalemGirdisi],
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> Fatura:
         """Onaylı siparişe fatura kaydeder; mal geldiyse eşleştirir.
 
@@ -1801,7 +1801,7 @@ class SatinAlmaServisi:
             kalemler: Sözlük listesi. Her sözlükte "siparis_kalem_no" (int),
                 "miktar" ve "birim_fiyat" (Decimal); isteğe bağlı
                 "iskonto_turu" ve "iskonto_degeri".
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan Fatura.
@@ -1829,7 +1829,7 @@ class SatinAlmaServisi:
         self._aktif_fatura_cakismasini_kontrol_et(siparis, tedarikci_fatura_no)
 
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
 
         fatura_kalemleri = self._fatura_kalemlerini_kur(siparis, kalemler)
 
@@ -1961,7 +1961,7 @@ class SatinAlmaServisi:
         fatura_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """BLOKE faturayı gerekçeyle serbest bırakır (BLOKE → SERBEST).
 
@@ -1972,7 +1972,7 @@ class SatinAlmaServisi:
             fatura_no: Fatura numarası, ör. "FTR-0001".
             gerekce: KARAR_GEREKCELERI["SERBEST"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Fatura yoksa (7a).
@@ -1980,7 +1980,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         fatura = self._kayit_bul(self.faturalar, fatura_no, kod="7a")
         if fatura.durum != FaturaDurumu.BLOKE:
             raise IslemYapilamazError(
@@ -2005,7 +2005,7 @@ class SatinAlmaServisi:
         fatura_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """Faturayı gerekçeyle reddeder (BLOKE / ESLESME_BEKLIYOR → REDDEDILDI).
 
@@ -2017,7 +2017,7 @@ class SatinAlmaServisi:
             fatura_no: Fatura numarası, ör. "FTR-0001".
             gerekce: KARAR_GEREKCELERI["REDDEDILDI"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Fatura yoksa (7a).
@@ -2026,7 +2026,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         fatura = self._kayit_bul(self.faturalar, fatura_no, kod="7a")
         if fatura.durum not in (FaturaDurumu.BLOKE, FaturaDurumu.ESLESME_BEKLIYOR):
             raise IslemYapilamazError(
@@ -2051,7 +2051,7 @@ class SatinAlmaServisi:
         fatura_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """Faturayı gerekçeyle iptal eder; iptal geri alınmaz.
 
@@ -2064,7 +2064,7 @@ class SatinAlmaServisi:
             fatura_no: Fatura numarası, ör. "FTR-0001".
             gerekce: IPTAL_GEREKCELERI["FATURA"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Fatura yoksa (9a).
@@ -2073,7 +2073,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         fatura = self._kayit_bul(self.faturalar, fatura_no, kod="9a")
         if fatura.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
@@ -2099,7 +2099,7 @@ class SatinAlmaServisi:
         mal_kabul_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """Mal kabulü gerekçeyle iptal eder; iptal geri alınmaz.
 
@@ -2112,7 +2112,7 @@ class SatinAlmaServisi:
             mal_kabul_no: Mal kabul numarası, ör. "MKB-0001".
             gerekce: IPTAL_GEREKCELERI["MAL_KABUL"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Mal kabul yoksa (8a).
@@ -2121,7 +2121,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         mal_kabul = self._kayit_bul(self.mal_kabuller, mal_kabul_no, kod="8a")
         if mal_kabul.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
@@ -2164,7 +2164,7 @@ class SatinAlmaServisi:
         siparis_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """Siparişi gerekçeyle iptal eder; iptal geri alınmaz.
 
@@ -2177,7 +2177,7 @@ class SatinAlmaServisi:
             siparis_no: Sipariş numarası, ör. "SAS-0001".
             gerekce: IPTAL_GEREKCELERI["SIPARIS"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Sipariş yoksa (11a).
@@ -2186,7 +2186,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         siparis = self._kayit_bul(self.siparisler, siparis_no, kod="11a")
         if siparis.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
@@ -2228,7 +2228,7 @@ class SatinAlmaServisi:
         miktar: Decimal,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> KarantinaKarari:
         """Karantinadaki mal için karar kaydeder ve kaydı döndürür.
 
@@ -2244,7 +2244,7 @@ class SatinAlmaServisi:
             miktar: Karar verilen miktar (Decimal, > 0, ≤ kalan).
             gerekce: KARANTINA_KARAR_GEREKCELERI[karar] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan KarantinaKarari.
@@ -2258,7 +2258,7 @@ class SatinAlmaServisi:
                 (15c, E116).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         mal_kabul = self._kayit_bul(self.mal_kabuller, mal_kabul_no, kod="15a")
         if mal_kabul.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
@@ -2420,7 +2420,7 @@ class SatinAlmaServisi:
         kalemler: list[KalemGirdisi],
         odeme_yontemi: str | OdemeYontemi,
         odeme_notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> Odeme:
         """Tedarikçiye yapılan ödemeyi kaydeder ve döndürür (E123).
 
@@ -2436,7 +2436,7 @@ class SatinAlmaServisi:
                 "tutar": Decimal("600")}].
             odeme_yontemi: ODEME_YONTEMLERI'nden biri, ör. "HAVALE_EFT".
             odeme_notu: Açıklama; isteğe bağlı.
-            tarih: "2026-11-02" biçiminde; None ise bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan Odeme.
@@ -2466,7 +2466,7 @@ class SatinAlmaServisi:
             )
 
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
 
         odeme_kalemleri = []
         kalem_no = KALEM_NO_ARTISI
@@ -2512,7 +2512,7 @@ class SatinAlmaServisi:
         odeme_no: str,
         gerekce: str,
         notu: str | None = None,
-        tarih: str | None = None,
+        tarih: date | None = None,
     ) -> None:
         """Ödemeyi gerekçeyle iptal eder (ters kayıt, SAP reversal).
 
@@ -2523,7 +2523,7 @@ class SatinAlmaServisi:
             odeme_no: Ödeme numarası, ör. "ODM-0001".
             gerekce: IPTAL_GEREKCELERI["ODEME"] kodu.
             notu: Açıklama; DIGER seçildiyse zorunlu.
-            tarih: "YYYY-AA-GG"; verilmezse bugün.
+            tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Raises:
             KayitBulunamadiError: Ödeme yoksa (24a).
@@ -2531,7 +2531,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         if tarih is None:
-            tarih = date.today().isoformat()
+            tarih = date.today()
         odeme = self.odeme_bul(odeme_no)
         if odeme.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(

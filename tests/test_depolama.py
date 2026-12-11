@@ -7,6 +7,7 @@ tablosuna bağlar (E144).
 """
 
 import json
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -27,7 +28,7 @@ def test_kapat_ac_belgeler_ve_sayaclar_geri_gelir(tmp_path, servis_kur):
     """
     veri_dosyasi = tmp_path / "veri.json"
     servis = servis_kur(veri_dosyasi)
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -136,7 +137,7 @@ def test_surum_1_dosyasi_surum_2ye_donusturulur(tmp_path, servis_kur):
     """
     veri_dosyasi = tmp_path / "veri.json"
     servis_kur(veri_dosyasi)
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     ham_veri = json.loads(veri_dosyasi.read_text(encoding="utf-8"))
     ham_veri["veri_surumu"] = 1
     del ham_veri["talepler"]
@@ -205,7 +206,7 @@ def test_kapat_ac_talep_teklif_ve_odeme_geri_gelir(
     """
     veri_dosyasi = tmp_path / "veri.json"
     servis = servis_kur(veri_dosyasi)
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     servis.teklif_kaydet(
         "TED-0001",
@@ -259,7 +260,7 @@ def test_kayit_hatasinda_bellek_dosyadan_geri_yuklenir(servis, monkeypatch):
     Sahte kaldırılınca açılan sipariş yine SAS-0006 alır (numara boşa
     gitmez).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onceki_siparis_sayisi = len(servis.siparisler)
     onceki_sas_sayaci = servis.sayaclar["SAS"]
 

@@ -6,6 +6,7 @@ davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
 tablosuna bağlar (E144).
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -18,7 +19,7 @@ from satin_alma.hatalar import (
 
 def test_talep_acilir_ve_onaylanir(servis, onayli_talep_kur):
     """H1 — talep aç ve onayla: TLP-0001 ONAYLANDI (E121)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     acilan_talep = onayli_talep_kur(servis, test_tarihi)
 
@@ -31,7 +32,7 @@ def test_talep_acilir_ve_onaylanir(servis, onayli_talep_kur):
 
 def test_reddedilen_taleple_teklif_acilmaz(servis):
     """H2 — reddedilen talepten teklif açılmaz (19b, E121, K2)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     acilan_talep = servis.talep_ac(
         "Muhasebe",
         [
@@ -66,7 +67,7 @@ def test_reddedilen_taleple_teklif_acilmaz(servis):
 
 def test_talep_eden_bossa_talep_olusmaz(servis):
     """H3 — talep_eden boş: 17a; sayaç artmaz."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
         servis.talep_ac(
@@ -87,7 +88,7 @@ def test_talep_eden_bossa_talep_olusmaz(servis):
 
 def test_onayli_talep_yeniden_onaylanmaz(servis, onayli_talep_kur):
     """H4 — onaylı talep yeniden onaylanmaz (18b, T3)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
 
     with pytest.raises(IslemYapilamazError) as hata_bilgisi:
@@ -100,7 +101,7 @@ def test_onayli_talep_icin_iki_tedarikciden_teklif_alinir(servis, onayli_talep_k
 
     Bağlı kalemde malzeme, birim ve kategori talepten kopyalanır (B6).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
 
     abc_teklifi = servis.teklif_kaydet(
@@ -141,7 +142,7 @@ def test_onayli_talep_icin_iki_tedarikciden_teklif_alinir(servis, onayli_talep_k
 
 def test_taslak_taleple_teklif_acilmaz(servis):
     """I2 — TASLAK talepten teklif açılmaz (19b, K2)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.talep_ac(
         "Muhasebe",
         [
@@ -174,7 +175,7 @@ def test_taslak_taleple_teklif_acilmaz(servis):
 
 def test_yarim_talep_bagiyla_teklif_olusmaz(servis, onayli_talep_kur):
     """I3 — bağ yarım (talep_no var, talep_kalem_no yok): 19d (E120)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
 
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
@@ -194,7 +195,7 @@ def test_yarim_talep_bagiyla_teklif_olusmaz(servis, onayli_talep_kur):
 
 def test_reddedilen_tekliften_siparis_acilmaz(servis, onayli_talep_kur):
     """I4 — reddedilen tekliften sipariş açılmaz (20b, E122)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     kaydedilen_teklif = servis.teklif_kaydet(
         "TED-0001",
@@ -223,7 +224,7 @@ def test_tekliften_siparis_kalem_fiyat_ve_baglari_kopyalar(servis, onayli_talep_
 
     Teklif "siparişe dönüştü" sayılır; bu bir durum değil, hesaplanır.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     kaydedilen_teklif = servis.teklif_kaydet(
         "TED-0002",
@@ -263,7 +264,7 @@ def test_ayni_talep_kalemi_icin_ikinci_tekliften_siparis_acilmaz(
     servis, onayli_talep_kur
 ):
     """J2 — aynı talep kalemi için ikinci tekliften sipariş: 20c (K3)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     for tedarikci_kodu in ["TED-0001", "TED-0002"]:
         servis.teklif_kaydet(
@@ -288,7 +289,7 @@ def test_ayni_talep_kalemi_icin_ikinci_tekliften_siparis_acilmaz(
 
 def test_talepten_dogrudan_sipariste_baglar_kalemde_durur(servis, onayli_talep_kur):
     """J3 — talepten doğrudan sipariş: bağlar sipariş kaleminde (E120)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
 
     yeni_siparis = servis.siparis_ac(
@@ -314,7 +315,7 @@ def test_talepten_dogrudan_sipariste_baglar_kalemde_durur(servis, onayli_talep_k
 
 def test_talep_kalemleri_farkli_tedarikcilere_bolunebilir(servis, onayli_talep_kur):
     """J4 — talebi bölme: kalem 10 → ABC, kalem 20 → XYZ (E120)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
 
     abc_siparisi = servis.siparis_ac(
@@ -352,7 +353,7 @@ def test_siparis_iptal_edilince_teklif_ve_talep_kalemi_serbest_kalir(
     servis, onayli_talep_kur
 ):
     """J5 — sipariş iptal edilince teklif yeniden açık, talep kalemi serbest (R4)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     servis.teklif_kaydet(
         "TED-0001",
@@ -382,7 +383,7 @@ def test_talepten_odemeye_uctan_uca_akis(servis, onayli_talep_kur):
 
     Her adım doğru; ödemeden sonra kalan borç 0 (E120-E123).
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     servis.teklif_kaydet(
         "TED-0001",

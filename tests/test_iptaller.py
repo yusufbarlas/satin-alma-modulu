@@ -6,6 +6,7 @@ davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
 tablosuna bağlar (E144).
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -21,7 +22,7 @@ def test_faturali_mal_kabul_fatura_iptal_edilmeden_iptal_edilmez(servis):
     A1 kurulur; MKB-0001'e dayanan aktif fatura olduğu için iptal
     IslemYapilamazError verir ve mal kabul iptal edilmemiş kalır.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -62,7 +63,7 @@ def test_iptal_edilen_fatura_numarasi_yeniden_girilebilir(servis):
     gerekçesiyle iptal edilir; iptal kartına tarih yazılır. Aynı numara
     doğru fiyatla yeniden girilir: 5c ve 14a iptal edileni saymaz.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -122,7 +123,7 @@ def test_bekleyen_faturali_siparis_fatura_iptal_edilmeden_iptal_edilmez(servis):
     A6'nın 1. adımı: SAS-0001'e mal kabulsüz fatura (ESLESME_BEKLIYOR).
     Aktif fatura olduğu için sipariş iptali IslemYapilamazError verir.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis.fatura_kaydet(
         "SAS-0001",
         "F-1001",
@@ -151,7 +152,7 @@ def test_eksik_teslimat_dogru_faturayla_onaylanir(servis):
 
     Eksik miktar (10 − 8 = 2) saklanmaz; sipariş ve mal kabulden hesaplanır.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -191,7 +192,7 @@ def test_mal_gelmezse_fatura_reddedilir_siparis_iptal_edilir(servis):
     A6'nın 1. adımı; fatura MAL_TESLIM_EDILMEDI ile reddedilir. Reddedilen
     fatura aktif sayılmadığı için 11c sipariş iptalini engellemez.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     kaydedilen_fatura = servis.fatura_kaydet(
         "SAS-0001",
         "F-1001",
@@ -225,7 +226,7 @@ def test_reddedilen_fatura_mal_kabul_iptalini_engellemez(servis):
     A3 kurulur (MIKTAR_FAZLA, BLOKE); fatura MIKTAR_HATALI ile reddedilir,
     mal kabul MIKTAR_YANLIS_GIRILDI ile iptal edilir.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -269,7 +270,7 @@ def test_karantina_karari_olan_mal_kabul_iptal_edilmez(servis):
     C7 kurulur (karantinaya İADE 3 kararı verilmiş); mal kabul iptali
     IslemYapilamazError verir.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     mal_kabul_sonucu = servis.mal_kabul_kaydet(
         "SAS-0001",
         [
@@ -296,7 +297,7 @@ def test_karantina_karari_olan_mal_kabul_iptal_edilmez(servis):
 
 def test_odenmis_fatura_odeme_iptal_edilmeden_iptal_edilmez(servis, sas1_faturasi_kur):
     """L1 — ödenmiş fatura iptal edilmez (9c); ödeme iptal edilince edilir (O5)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     kaydedilen_fatura = sas1_faturasi_kur(servis, test_tarihi)
     kaydedilen_odeme = servis.odeme_kaydet(
         "TED-0001",
@@ -322,7 +323,7 @@ def test_odenmis_fatura_odeme_iptal_edilmeden_iptal_edilmez(servis, sas1_faturas
 
 def test_bagli_teklifi_olan_talep_iptal_edilmez(servis, onayli_talep_kur):
     """L2 — bağlı teklifi olan talep iptal edilmez: 22a (R3)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     servis.teklif_kaydet(
         "TED-0001",
@@ -344,7 +345,7 @@ def test_bagli_teklifi_olan_talep_iptal_edilmez(servis, onayli_talep_kur):
 
 def test_bagli_siparisi_olan_teklif_iptal_edilmez(servis, onayli_talep_kur):
     """L3 — bağlı siparişi olan teklif iptal edilmez: 22b (R3)."""
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     onayli_talep_kur(servis, test_tarihi)
     servis.teklif_kaydet(
         "TED-0001",

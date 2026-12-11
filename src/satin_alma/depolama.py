@@ -2,6 +2,7 @@ import json
 import logging
 import os
 from dataclasses import asdict
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -107,6 +108,20 @@ def kaydet(veri: dict[str, Any], dosya_yolu: str | Path) -> None:
         ) from hata
 
 
+def _tarih_ya_da_none(deger: str | None) -> date | None:
+    """JSON'daki ISO tarih metnini date'e çevirir; None ise None (E165).
+
+    Args:
+        deger: "2026-11-02" biçiminde metin ya da None.
+
+    Returns:
+        date nesnesi ya da None.
+    """
+    if deger is None:
+        return None
+    return date.fromisoformat(deger)
+
+
 def _decimal_ya_da_none(deger: str | None) -> Decimal | None:
     """Metni Decimal'e çevirir; None ise None döndürür (tanımsız alan)."""
     return Decimal(deger) if deger is not None else None
@@ -118,7 +133,7 @@ def _iptal_bilgisi_cevir(sozluk: dict[str, Any]) -> IptalBilgisi:
         iptal_edildi=sozluk["iptal_edildi"],
         iptal_gerekcesi=sozluk["iptal_gerekcesi"],
         iptal_notu=sozluk["iptal_notu"],
-        iptal_tarihi=sozluk["iptal_tarihi"],
+        iptal_tarihi=_tarih_ya_da_none(sozluk["iptal_tarihi"]),
     )
 
 
@@ -167,7 +182,7 @@ def _siparis_cevir(sozluk: dict[str, Any]) -> Siparis:
         siparis_kalemleri=[
             _siparis_kalemi_cevir(kalem) for kalem in sozluk["siparis_kalemleri"]
         ],
-        kayit_tarihi=sozluk["kayit_tarihi"],
+        kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         durum=SiparisDurumu(sozluk["durum"]),
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
     )
@@ -202,7 +217,7 @@ def _mal_kabul_cevir(sozluk: dict[str, Any]) -> MalKabul:
         mal_kabul_kalemleri=[
             _mal_kabul_kalemi_cevir(kalem) for kalem in sozluk["mal_kabul_kalemleri"]
         ],
-        kayit_tarihi=sozluk["kayit_tarihi"],
+        kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         mal_kabul_notu=sozluk["mal_kabul_notu"],
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
     )
@@ -236,13 +251,13 @@ def _fatura_cevir(sozluk: dict[str, Any]) -> Fatura:
         fatura_kalemleri=[
             _fatura_kalemi_cevir(kalem) for kalem in sozluk["fatura_kalemleri"]
         ],
-        kayit_tarihi=sozluk["kayit_tarihi"],
+        kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         durum=FaturaDurumu(sozluk["durum"]),
         bloke_neden_kodlari=[BulguNedeni(kod) for kod in sozluk["bloke_neden_kodlari"]],
         karar_gerekcesi=sozluk["karar_gerekcesi"],
         karar_notu=sozluk["karar_notu"],
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
-        karar_tarihi=sozluk.get("karar_tarihi"),
+        karar_tarihi=_tarih_ya_da_none(sozluk.get("karar_tarihi")),
     )
 
 
@@ -254,7 +269,7 @@ def _karantina_karari_cevir(sozluk: dict[str, Any]) -> KarantinaKarari:
         karar=sozluk["karar"],
         miktar=Decimal(sozluk["miktar"]),
         karar_gerekcesi=sozluk["karar_gerekcesi"],
-        kayit_tarihi=sozluk["kayit_tarihi"],
+        kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         karar_notu=sozluk["karar_notu"],
     )
 
@@ -279,12 +294,12 @@ def _talep_cevir(sozluk: dict[str, Any]) -> Talep:
         talep_kalemleri=[
             _talep_kalemi_cevir(kalem) for kalem in sozluk["talep_kalemleri"]
         ],
-        kayit_tarihi=sozluk["kayit_tarihi"],
+        kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         durum=TalepDurumu(sozluk["durum"]),
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
         karar_gerekcesi=sozluk["karar_gerekcesi"],
         karar_notu=sozluk["karar_notu"],
-        karar_tarihi=sozluk["karar_tarihi"],
+        karar_tarihi=_tarih_ya_da_none(sozluk["karar_tarihi"]),
     )
 
 
@@ -312,13 +327,13 @@ def _teklif_cevir(sozluk: dict[str, Any]) -> Teklif:
         teklif_kalemleri=[
             _teklif_kalemi_cevir(kalem) for kalem in sozluk["teklif_kalemleri"]
         ],
-        kayit_tarihi=sozluk["kayit_tarihi"],
+        kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         durum=TeklifDurumu(sozluk["durum"]),
         tedarikci_teklif_no=sozluk["tedarikci_teklif_no"],
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
         karar_gerekcesi=sozluk["karar_gerekcesi"],
         karar_notu=sozluk["karar_notu"],
-        karar_tarihi=sozluk["karar_tarihi"],
+        karar_tarihi=_tarih_ya_da_none(sozluk["karar_tarihi"]),
     )
 
 
@@ -336,7 +351,7 @@ def _odeme_cevir(sozluk: dict[str, Any]) -> Odeme:
             )
             for kalem in sozluk["odeme_kalemleri"]
         ],
-        kayit_tarihi=sozluk["kayit_tarihi"],
+        kayit_tarihi=date.fromisoformat(sozluk["kayit_tarihi"]),
         odeme_notu=sozluk["odeme_notu"],
         iptal_bilgisi=_iptal_bilgisi_cevir(sozluk["iptal_bilgisi"]),
     )

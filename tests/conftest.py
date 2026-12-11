@@ -5,6 +5,7 @@ dosyalarında parametre adıyla kullanılır, import edilmez.
 """
 
 from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def baslangic_verisini_kur(dosya_yolu: Path) -> SatinAlmaServisi:
     Verilen dosya boş veriyle temizlenir, o dosyayla yeni servis açılır,
     ortak test verisi (D madde 8) servis metotlarıyla kurulur: 2 tedarikçi,
     5 onaylı sipariş. Toleranslar ayarlar.py'den değil, varsayılan test
-    ayarlarından gelir (E47, E55); tarih sabit "2026-11-02" (E53). Her
+    ayarlarından gelir (E47, E55); tarih sabit date(2026, 11, 2) (E53, E165). Her
     test ilk iş bunu kendi tmp_path yoluyla çağırır (E49, E88, E119).
 
     Args:
@@ -58,7 +59,7 @@ def baslangic_verisini_kur(dosya_yolu: Path) -> SatinAlmaServisi:
         fiyat_alt_tl=Decimal("50"),
         kucuk_fark_esigi=Decimal("10"),
     )
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
 
     siparis = servis.siparis_ac(
         "TED-0001",
@@ -155,7 +156,7 @@ def baslangic_verisini_kur(dosya_yolu: Path) -> SatinAlmaServisi:
     return servis
 
 
-def _onayli_talep_kur(servis: SatinAlmaServisi, test_tarihi: str) -> Talep:
+def _onayli_talep_kur(servis: SatinAlmaServisi, test_tarihi: date) -> Talep:
     """İki kalemli talebi (TLP-0001) açar, onaylar ve döndürür.
 
     Kalem 10: 10 adet Defter (SARF, tahmini 12); kalem 20: 2 adet Toner
@@ -185,7 +186,7 @@ def _onayli_talep_kur(servis: SatinAlmaServisi, test_tarihi: str) -> Talep:
 
 
 def _sas1_faturasi_kur(
-    servis: SatinAlmaServisi, test_tarihi: str, k10_fiyati: Decimal = Decimal("100")
+    servis: SatinAlmaServisi, test_tarihi: date, k10_fiyati: Decimal = Decimal("100")
 ) -> Fatura:
     """SAS-0001'e tam mal kabul ve fatura (A1 kalıbı) kaydeder, faturayı döndürür.
 

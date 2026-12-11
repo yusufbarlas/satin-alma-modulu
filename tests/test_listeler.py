@@ -5,6 +5,7 @@ davranışı anlatır; docstring'deki kod (A1, C2…) D madde 8 senaryo
 tablosuna bağlar (E144).
 """
 
+from datetime import date
 from decimal import Decimal
 
 from satin_alma.ayarlar import KarantinaNedeni
@@ -18,7 +19,7 @@ def test_bekleyen_faturalar_listesi_mal_gelince_bosalir(servis):
     A6 akışı: mal kabulsüz fatura bekleyenlerde; mal kabulden sonra
     kendiliğinden eşleşir ve listeden çıkar.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     kaydedilen_fatura = servis.fatura_kaydet(
         "SAS-0001",
         "F-1001",
@@ -59,7 +60,7 @@ def test_karantinadakiler_listesi_kalan_miktari_gosterir(tmp_path, servis_kur):
     C7'de karar önce IADE_BEKLIYOR'dan düşülür: 2 IADE + 1 KARAR → kalan
     1 KARAR_BEKLIYOR.
     """
-    test_tarihi = "2026-11-02"
+    test_tarihi = date(2026, 11, 2)
     servis_c2 = servis_kur(tmp_path / "c2.json")
     servis_c2.mal_kabul_kaydet(
         "SAS-0001",
