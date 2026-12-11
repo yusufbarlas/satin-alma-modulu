@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from satin_alma.ayarlar import (
+    AZAMI_VADE_GUN,
     IPTAL_GEREKCELERI,
     KALEM_NO_ARTISI,
     KARANTINA_KARAR_GEREKCELERI,
@@ -2041,8 +2042,8 @@ class SatinAlmaServisi:
                 ≤ 0 ise (5g), iskonto geçersizse
                 (13a), hiç kalem oluşmadıysa (5h), aynı sipariş kalemi
                 iki kez girildiyse (5i), fatura tarihi kayıt tarihinden ya da
-                bugünden ileriyse (5j), vade günü negatifse (5k), kayıt
-                tarihi siparişten önceyse (5l).
+                bugünden ileriyse (5j), vade günü 0 ile AZAMI_VADE_GUN
+                arasında değilse (5k), kayıt tarihi siparişten önceyse (5l).
         """
         simdi = self.saat()
         siparis = self._faturalanabilir_siparis(siparis_no)
@@ -2063,8 +2064,11 @@ class SatinAlmaServisi:
         _siparisten_once_olamaz(tarih, siparis, kod="5l")
         if vade_gun is None:
             vade_gun = VARSAYILAN_VADE_GUN
-        if vade_gun < 0:
-            raise GecersizGirisError("Vade günü negatif olamaz", kod="5k")
+        if not 0 <= vade_gun <= AZAMI_VADE_GUN:
+            raise GecersizGirisError(
+                f"Vade günü 0 ile {AZAMI_VADE_GUN} arasında olmalı: {vade_gun}",
+                kod="5k",
+            )
 
         fatura_kalemleri = self._fatura_kalemlerini_kur(siparis, kalemler)
 

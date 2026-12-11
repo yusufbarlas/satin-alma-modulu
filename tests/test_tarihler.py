@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from satin_alma.ayarlar import VARSAYILAN_VADE_GUN
+from satin_alma.ayarlar import AZAMI_VADE_GUN, VARSAYILAN_VADE_GUN
 from satin_alma.hatalar import GecersizGirisError, IslemYapilamazError
 from satin_alma.servis import SatinAlmaServisi, yaslandirma_dilimi
 from satin_alma.tarihler import tarihe_cevir, tarihi_yaz
@@ -139,17 +139,32 @@ def test_vade_gunu_verilmezse_varsayilan_kullanilir(servis):
     assert fatura.vade_tarihi() == date(2026, 12, 2)
 
 
-def test_vade_gunu_negatif_olamaz_5k(servis):
-    """5k — vade günü negatif olamaz; 0 (peşin) kabul edilir."""
+@pytest.mark.parametrize("vade_gun", [-1, AZAMI_VADE_GUN + 1, 3_000_000])
+def test_vade_gunu_aralik_disi_5k(servis, vade_gun):
+    """5k — vade günü 0 ile AZAMI_VADE_GUN arasında olmalı; büyük değer vade
+    tarihini takvim dışına taşırdı (E171)."""
     with pytest.raises(GecersizGirisError) as hata_bilgisi:
         servis.fatura_kaydet(
             "SAS-0001",
             "F-2001",
             [SAS1_FATURA_KALEMI],
             belge_tarihi=date(2026, 11, 2),
-            vade_gun=-1,
+            vade_gun=vade_gun,
         )
     assert hata_bilgisi.value.kod == "5k"
+
+
+def test_vade_gunu_sinirlari_kabul_edilir(servis):
+    """5k — 0 (peşin) ve AZAMI_VADE_GUN sınırları kabul edilir."""
+    fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-2001",
+        [SAS1_FATURA_KALEMI],
+        belge_tarihi=date(2026, 11, 2),
+        vade_gun=AZAMI_VADE_GUN,
+    )
+
+    assert fatura.vade_tarihi() == date(2027, 11, 2)
 
 
 def test_irsaliye_tarihi_verilmezse_kayit_tarihi_olur(servis):

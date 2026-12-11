@@ -80,6 +80,9 @@ SAAT_DILIMI = "Europe/Istanbul"
 # Fatura vadesi verilmezse kullanılan gün; Tedarikçi kartı paketinde
 # varsayılanın kaynağı tedarikçinin kartı olur (E166).
 VARSAYILAN_VADE_GUN = 30
+# Vade gününün üst sınırı; büyük değer vade tarihini takvim dışına taşır
+# (OverflowError) ve yaşlandırmayı çökertir (E171).
+AZAMI_VADE_GUN = 365
 # Yaşlandırma dilimlerinin üst sınırları (gün): 1-30, 31-60, 61-90, 90+
 # (E167).
 YASLANDIRMA_DILIMLERI = (30, 60, 90)
