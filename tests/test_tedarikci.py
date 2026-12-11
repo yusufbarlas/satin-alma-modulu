@@ -2,7 +2,7 @@
 
 VKN / TCKN doğrulaması (1b, 1c), mükerrer VKN (1d), kart vadesi (1e),
 benzer ad uyarısı, kart güncelleme ve irtibat kişisi (1f, 1g, 29a),
-bloke / pasif (29b, 29c, 2h, 19i, 5m).
+bloke / pasif (29b, 29c, 2h, 19i, 5m), vade kopyası (kart → sipariş → fatura).
 Başlangıç verisinde TED-0001 (ABC Kırtasiye, VKN 1234567890) ve TED-0002
 (XYZ Bilişim, VKN 4840847211) vardır.
 """
@@ -353,3 +353,64 @@ def test_pasif_tedarikciye_siparis_engellenir_fatura_serbest(servis, sas1_fatura
 
     fatura = sas1_faturasi_kur(servis, TEST_TARIHI)
     assert fatura.fatura_no == "FTR-0001"
+
+
+def test_siparis_kart_vadesini_kopyalar_kart_degisse_de_degismez(servis):
+    """E173 — vade kartdan siparişin başlığına kopyalanır; kart sonradan
+    değişince açılmış sipariş aynı kalır (E59 kalıbı)."""
+    servis.tedarikci_guncelle("TED-0001", vade_gun=45)
+    siparis = servis.siparis_ac("TED-0001", [KALEM], tarih=TEST_TARIHI)
+
+    servis.tedarikci_guncelle("TED-0001", vade_gun=90)
+
+    assert servis.siparis_bul(siparis.siparis_no).vade_gun == 45
+    assert servis.siparis_vadesi("TED-0001") == 90
+
+
+def test_fatura_vadesi_verilmezse_siparisten_gelir(servis, sas1_faturasi_kur):
+    """E173 — faturada vade boşsa siparişin vadesi kullanılır."""
+    servis.siparis_bul("SAS-0001").vade_gun = 60
+
+    fatura = sas1_faturasi_kur(servis, TEST_TARIHI)
+
+    assert fatura.vade_gun == 60
+    assert servis.fatura_vadesi("SAS-0001") == 60
+
+
+def test_faturada_yazilan_vade_siparisin_onune_gecer(servis):
+    """E173 — faturada vade yazıldıysa o kullanılır (tedarikçinin kâğıdı)."""
+    servis.siparis_bul("SAS-0001").vade_gun = 60
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [{"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")}],
+        tarih=TEST_TARIHI,
+    )
+
+    fatura = servis.fatura_kaydet(
+        "SAS-0001",
+        "F-1",
+        [
+            {
+                "siparis_kalem_no": 10,
+                "miktar": Decimal("10"),
+                "birim_fiyat": Decimal("100"),
+            }
+        ],
+        belge_tarihi=TEST_TARIHI,
+        vade_gun=15,
+        tarih=TEST_TARIHI,
+    )
+
+    assert fatura.vade_gun == 15
+
+
+def test_vadesi_bilinmeyen_kart_ve_siparis_varsayilani_kullanir(servis):
+    """E173 — dönüşümden gelen (vade None) kart ve sipariş için
+    VARSAYILAN_VADE_GUN."""
+    servis.tedarikciler["TED-0001"].vade_gun = None
+    servis.siparis_bul("SAS-0001").vade_gun = None
+
+    yeni = servis.siparis_ac("TED-0001", [KALEM], tarih=TEST_TARIHI)
+
+    assert yeni.vade_gun == VARSAYILAN_VADE_GUN
+    assert servis.fatura_vadesi("SAS-0001") == VARSAYILAN_VADE_GUN

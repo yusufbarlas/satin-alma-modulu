@@ -169,15 +169,18 @@ def bos_olabilir_tarih_sor(soru: str) -> date | None:
             hata_yaz(hata)
 
 
-def vade_gunu_sor() -> int | None:
+def vade_gunu_sor(varsayilan: int = VARSAYILAN_VADE_GUN) -> int | None:
     """Vade gününü sorar (fatura, tedarikçi kartı); boş Enter varsayılanı
     seçer (E166, E173).
 
+    Args:
+        varsayilan: Soruda gösterilen gün; faturada siparişin vadesi.
+
     Returns:
-        Girilen gün sayısı ya da None (servis VARSAYILAN_VADE_GUN kullanır).
+        Girilen gün sayısı ya da None (servis varsayılanı kullanır).
     """
     while True:
-        metin = input(f"Vade günü (Enter = {VARSAYILAN_VADE_GUN}): ")
+        metin = input(f"Vade günü (Enter = {varsayilan}): ")
         if not metin.strip():
             return None
         try:
@@ -642,7 +645,7 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
     Satırlar siparişten sırayla gelir (E3); miktarı 0 girilen satırın fiyatı
     sorulmaz ve satır oluşmaz (E10). Fatura tarihi zorunludur, varsayılanı
-    yoktur; vade günü boşsa varsayılan (E156, E166). Giriş hatasında (5d,
+    yoktur; vade günü boşsa siparişin vadesi (E156, E166, E173). Giriş hatasında (5d,
     5g, 5h, 5j, 5k, 5l, 13a) fatura no, tarih ve satırlar yeniden sorulur.
     Mal kabul varsa servis faturayı hemen eşleştirir; sonuçta durum,
     toplam, vade ve varsa bloke nedenleri gösterilir. Sipariş onaylı
@@ -657,7 +660,7 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
     while True:
         tedarikci_fatura_no = input("Tedarikçinin fatura numarası: ")
         belge_tarihi = tarih_sor("Fatura tarihi (GG.AA.YYYY): ")
-        vade_gun = vade_gunu_sor()
+        vade_gun = vade_gunu_sor(servis.fatura_vadesi(siparis.siparis_no))
         kalemler: list[KalemGirdisi] = []
         for siparis_kalemi in siparis.siparis_kalemleri:
             print(

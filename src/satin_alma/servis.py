@@ -967,6 +967,40 @@ class SatinAlmaServisi:
         self._kaydet(simdi)
         return tedarikci
 
+    def siparis_vadesi(self, tedarikci_kodu: str) -> int:
+        """Yeni siparişe kopyalanacak vade: kartın vadesi (E173).
+
+        Kart dönüşümden geldiyse ve vadesi bilinmiyorsa VARSAYILAN_VADE_GUN.
+        Sipariş o günün fotoğrafını tutar; kart sonradan değişse de açılmış
+        sipariş değişmez (E59 kalıbı).
+
+        Args:
+            tedarikci_kodu: Kayıtlı kart, ör. "TED-0001".
+
+        Returns:
+            Vade (gün), ör. 45.
+        """
+        kart_vadesi = self.tedarikciler[tedarikci_kodu].vade_gun
+        return kart_vadesi if kart_vadesi is not None else VARSAYILAN_VADE_GUN
+
+    def fatura_vadesi(self, siparis_no: str) -> int:
+        """Faturada vade yazılmazsa kullanılacak gün: siparişin vadesi (E173).
+
+        Menü bunu "Enter = …" diye gösterir. Sürüm 4'ten önce açılmış
+        siparişte vade yoksa VARSAYILAN_VADE_GUN.
+
+        Args:
+            siparis_no: Sipariş, ör. "SAS-0001".
+
+        Returns:
+            Vade (gün).
+
+        Raises:
+            KayitBulunamadiError: Sipariş yoksa (27a).
+        """
+        siparis_vadesi = self.siparis_bul(siparis_no).vade_gun
+        return siparis_vadesi if siparis_vadesi is not None else VARSAYILAN_VADE_GUN
+
     def _tedarikci_kullanilabilir(
         self,
         tedarikci_kodu: str,
@@ -1721,6 +1755,7 @@ class SatinAlmaServisi:
             siparis_kalemleri=siparis_kalemleri,
             kayit_tarihi=tarih,
             olusturma_zamani=simdi,
+            vade_gun=self.siparis_vadesi(tedarikci_kodu),
         )
         self.siparisler[siparis_no] = yeni_siparis
         self._kaydet(simdi)
@@ -2296,8 +2331,8 @@ class SatinAlmaServisi:
                 "iskonto_turu" ve "iskonto_degeri".
             belge_tarihi: Faturanın üstündeki tarih; zorunlu, vadenin baz
                 tarihi (E156).
-            vade_gun: Ödeme vadesi (gün); verilmezse VARSAYILAN_VADE_GUN
-                (E166).
+            vade_gun: Ödeme vadesi (gün); verilmezse siparişin vadesi,
+                eski siparişte vade yoksa VARSAYILAN_VADE_GUN (E166, E173).
             tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
@@ -2338,7 +2373,7 @@ class SatinAlmaServisi:
         )
         _siparisten_once_olamaz(tarih, siparis, kod="5l")
         if vade_gun is None:
-            vade_gun = VARSAYILAN_VADE_GUN
+            vade_gun = self.fatura_vadesi(siparis.siparis_no)
         if not 0 <= vade_gun <= AZAMI_VADE_GUN:
             raise GecersizGirisError(
                 f"Vade günü 0 ile {AZAMI_VADE_GUN} arasında olmalı: {vade_gun}",
