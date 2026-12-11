@@ -111,17 +111,17 @@ def test_kaydedilen_dosyada_son_veri_surumu_yazar(tmp_path, servis_kur):
 
 def test_kapat_ac_tedarikci_karti_irtibat_kisileriyle_geri_gelir(tmp_path):
     """E173 — kartın yeni alanları (VKN, durum, vade, irtibat kişileri)
-    diske yazılıp aynen geri okunur."""
+    diske yazılıp aynen geri okunur. Durum, vade ve irtibat kişisi henüz
+    servis metodu olmadan elle doldurulur."""
     veri_dosyasi = tmp_path / "veri.json"
     servis = SatinAlmaServisi(veri_dosyasi)
-    tedarikci = servis.tedarikci_ekle("ABC Kırtasiye")
-    tedarikci.vkn = "1234567890"
+    tedarikci = servis.tedarikci_ekle("ABC Kırtasiye", vkn="1234567890")
     tedarikci.durum = TedarikciDurumu.BLOKE
     tedarikci.vade_gun = 45
     tedarikci.irtibat_kisileri.append(
         IrtibatKisisi("Ayşe", "Yılmaz", eposta="ayse@abc.com.tr")
     )
-    servis.tedarikci_ekle("XYZ Ltd")  # kaydı tetikler
+    servis.tedarikci_ekle("XYZ Ltd", vkn="4840847211")  # kaydı tetikler
 
     geri_gelen = SatinAlmaServisi(veri_dosyasi).tedarikciler["TED-0001"]
 
@@ -148,7 +148,7 @@ def test_veri_dosyasi_yoksa_program_bos_baslar(tmp_path):
     assert servis.mal_kabuller == {}
     assert servis.faturalar == {}
 
-    eklenen_tedarikci = servis.tedarikci_ekle("ABC Kırtasiye")
+    eklenen_tedarikci = servis.tedarikci_ekle("ABC Kırtasiye", vkn="1234567890")
     assert eklenen_tedarikci.tedarikci_kodu == "TED-0001"
     assert veri_dosyasi.exists()
     ham_veri = json.loads(veri_dosyasi.read_text(encoding="utf-8"))

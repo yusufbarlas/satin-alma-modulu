@@ -55,8 +55,16 @@ def menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler):
 
 # Sık kullanılan cevap dizileri: grup + işlem numarası, soruların cevapları,
 # sonda "0" (alt menüden ana menüye dönüş; E174)
-TED = ["1", "1", "ABC Kırtasiye", "", "0"]  # 1-1 Tedarikçi ekle → TED-0001
-TED2 = ["1", "1", "XYZ Ltd", "", "0"]  # 1-1 Tedarikçi ekle → TED-0002
+TED = [
+    "1",
+    "1",
+    "ABC Kırtasiye",
+    "",
+    "1234567890",
+    "",
+    "0",
+]  # 1-1 Tedarikçi ekle → TED-0001
+TED2 = ["1", "1", "XYZ Ltd", "", "4840847211", "", "0"]  # 1-1 Tedarikçi ekle → TED-0002
 TALEP = [
     "2",
     "1",
@@ -570,3 +578,27 @@ def test_menu_gecersiz_tarih_tekrar_sorar(tmp_path, monkeypatch, capsys):
     fatura = servis.fatura_bul("FTR-0001")
     assert fatura.belge_tarihi.isoformat() == "2026-11-01"
     assert fatura.vade_gun == 45
+
+
+def test_menu_tedarikci_ekle_vkn_hatasi_ve_benzer_ad(tmp_path, monkeypatch, capsys):
+    """E173 — geçersiz VKN (1c) bilgileri yeniden sordurur; benzer adda "H"
+    vazgeçer, "E" ekler; aynı VKN (1d) alt menüde hata olarak görünür."""
+    girdiler = (
+        TED
+        # benzer ad, H → vazgeçilir
+        + ["1", "1", "abc kırtasiye.", "", "4840847211", "", "H", "0"]
+        # geçersiz VKN (1c) → tekrar; benzer ad, E → eklenir
+        + ["1", "1", "XYZ Ltd", "", "4840847212", "", "XYZ Ltd", "", "4840847211", ""]
+        + ["0"]
+        # aynı VKN başka adla → 1d
+        + ["1", "1", "Başka Ad", "", "1234567890", "", "0"]
+        + ["0"]
+    )
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Uyarı: benzer adlı tedarikçi var:" in cikti
+    assert "Menüye dönülüyor." in cikti
+    assert "kontrol hanesi tutmuyor" in cikti
+    assert "Tedarikçi eklendi: TED-0002" in cikti
+    assert "zaten TED-0001 (ABC Kırtasiye) kartında kayıtlı" in cikti
+    assert list(servis.tedarikciler) == ["TED-0001", "TED-0002"]
+    assert servis.tedarikciler["TED-0002"].vkn == "4840847211"

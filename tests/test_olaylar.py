@@ -74,5 +74,5 @@ def test_kayit_hata_verince_olay_yazilmaz(servis, tmp_path, monkeypatch):
 
     monkeypatch.setattr("satin_alma.servis.kaydet", sahte_kaydet)
     with pytest.raises(DepolamaError):
-        servis.tedarikci_ekle("Yeni Tedarikçi")
+        servis.tedarikci_ekle("Yeni Tedarikçi", vkn="10000000146")
     assert olay_dosyasi.read_text(encoding="utf-8") == onceki_satirlar

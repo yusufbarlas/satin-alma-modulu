@@ -71,6 +71,7 @@ from satin_alma.modeller import (
 from satin_alma.olaylar import DurumOzeti, olaylari_bul, olaylari_yaz
 from satin_alma.para import iskontoyu_dogrula, net_fiyat_hesapla
 from satin_alma.tarihler import gercek_saat, tarihi_yaz, yerel_gun
+from satin_alma.vergi_no import vergi_no_dogrula
 
 # Menüden (ve v3a'da API'den) gelen kalem sözlüğü; alanlar servis içinde
 # doğrulanır. v3a'da Pydantic modeli bunun yerini alır (E140).
@@ -240,6 +241,14 @@ def _siparisten_once_olamaz(kayit_tarihi: date, siparis: Siparis, kod: str) -> N
 
 
 # Saat: çağrılınca zaman dilimli şu anı döndüren fonksiyon (E157).
+def _ad_anahtari(ad: str) -> str:
+    """Adı karşılaştırma anahtarına çevirir: küçük harf, sadece harf ve rakam.
+
+    Örnek: "ABC Ltd." ve "abc ltd" → "abcltd" (benzer ad uyarısı, E173).
+    """
+    return "".join(karakter for karakter in ad.casefold() if karakter.isalnum())
+
+
 Saat = Callable[[], datetime]
 
 
@@ -691,26 +700,41 @@ class SatinAlmaServisi:
         )
 
     def tedarikci_ekle(
-        self, tedarikci_adi: str, firma_adi: str | None = None
+        self,
+        tedarikci_adi: str,
+        vkn: str,
+        firma_adi: str | None = None,
+        vade_gun: int | None = None,
     ) -> Tedarikci:
         """Yeni tedarikçiyi kaydeder ve döndürür.
 
-        Kod kullanıcıdan alınmaz, sayaçtan üretilir. Ad kontrolü numara
-        alınmadan önce yapılır; hatalı girişte sayaç artmaz.
+        Kod kullanıcıdan alınmaz, sayaçtan üretilir. Bütün kontroller numara
+        alınmadan önce yapılır; hatalı girişte sayaç artmaz. Aynı VKN başka
+        kartta varsa kayıt reddedilir; benzer ad sadece menüde uyarılır
+        (benzer_adli_tedarikciler, E173).
 
         Args:
             tedarikci_adi: Zorunlu; boş ya da sadece boşluk olamaz.
+            vkn: 10 haneli VKN ya da 11 haneli TCKN; boşluklar silinir.
             firma_adi: İsteğe bağlı.
+            vade_gun: Ödeme vadesi (gün); verilmezse VARSAYILAN_VADE_GUN.
 
         Returns:
             Oluşturulan Tedarikci.
 
         Raises:
-            GecersizGirisError: Ad boşsa.
+            GecersizGirisError: Ad boşsa (1a), vergi numarası geçersizse
+                (1b, 1c), vade 0 ile AZAMI_VADE_GUN arasında değilse (1e).
+            IslemYapilamazError: Aynı VKN başka kartta kayıtlıysa (1d).
         """
         simdi = self.saat()
         if not tedarikci_adi or not tedarikci_adi.strip():
             raise GecersizGirisError("Tedarikçi adı boş olamaz", kod="1a")
+        vkn = vergi_no_dogrula(vkn)
+        self._vkn_baska_kartta_yok(vkn)
+        if vade_gun is None:
+            vade_gun = VARSAYILAN_VADE_GUN
+        self._kart_vadesini_dogrula(vade_gun)
 
         tedarikci_kodu = self._numara_ver(ONEKLER["tedarikci"])
         yeni_tedarikci = Tedarikci(
@@ -718,10 +742,62 @@ class SatinAlmaServisi:
             tedarikci_adi=tedarikci_adi.strip(),
             firma_adi=firma_adi,
             olusturma_zamani=simdi,
+            vkn=vkn,
+            vade_gun=vade_gun,
         )
         self.tedarikciler[tedarikci_kodu] = yeni_tedarikci
         self._kaydet(simdi)
         return yeni_tedarikci
+
+    def _vkn_baska_kartta_yok(self, vkn: str, haric_kod: str | None = None) -> None:
+        """Aynı VKN'nin başka bir kartta kayıtlı olmadığını kontrol eder.
+
+        Args:
+            vkn: Temizlenmiş vergi numarası.
+            haric_kod: Güncellenen kartın kodu; kendisiyle karşılaştırılmaz.
+
+        Raises:
+            IslemYapilamazError: Başka kartta aynı VKN varsa (1d).
+        """
+        for tedarikci in self.tedarikciler.values():
+            if tedarikci.vkn == vkn and tedarikci.tedarikci_kodu != haric_kod:
+                raise IslemYapilamazError(
+                    f"Bu vergi numarası zaten {tedarikci.tedarikci_kodu} "
+                    f"({tedarikci.tedarikci_adi}) kartında kayıtlı: {vkn}",
+                    kod="1d",
+                )
+
+    @staticmethod
+    def _kart_vadesini_dogrula(vade_gun: int) -> None:
+        """Kart vadesinin 0 ile AZAMI_VADE_GUN arasında olduğunu kontrol eder.
+
+        Raises:
+            GecersizGirisError: Aralık dışındaysa (1e).
+        """
+        if not 0 <= vade_gun <= AZAMI_VADE_GUN:
+            raise GecersizGirisError(
+                f"Vade günü 0 ile {AZAMI_VADE_GUN} arasında olmalı: {vade_gun}",
+                kod="1e",
+            )
+
+    def benzer_adli_tedarikciler(self, tedarikci_adi: str) -> list[Tedarikci]:
+        """Adı büyük-küçük harf ve noktalama dışında aynı olan kartları verir.
+
+        "ABC Ltd" ile "abc ltd." benzer sayılır. Kayıt engellenmez; menü
+        uyarır, kullanıcı karar verir (E173).
+
+        Args:
+            tedarikci_adi: Eklenmek istenen ad.
+
+        Returns:
+            Benzer adlı tedarikçiler; yoksa boş liste.
+        """
+        aranan = _ad_anahtari(tedarikci_adi)
+        benzerler: list[Tedarikci] = []
+        for tedarikci in self.tedarikciler.values():
+            if _ad_anahtari(tedarikci.tedarikci_adi) == aranan:
+                benzerler.append(tedarikci)
+        return benzerler
 
     def talep_ac(
         self,

@@ -17,6 +17,9 @@ from satin_alma.servis import SatinAlmaServisi
 
 # 02.11.2026 09:00 İstanbul; test_tarihi ile aynı yerel gün.
 BASLANGIC_ANI = datetime(2026, 11, 2, 6, 0, tzinfo=UTC)
+# Başlangıç verisindeki tedarikçilerin geçerli VKN'leri (E173)
+ABC_VKN = "1234567890"
+XYZ_VKN = "4840847211"
 
 
 class SabitSaat:
@@ -77,8 +80,8 @@ def baslangic_verisini_kur(
     if saat is None:
         saat = SabitSaat()
     servis = SatinAlmaServisi(dosya_yolu, saat)
-    servis.tedarikci_ekle(tedarikci_adi="ABC Kırtasiye")
-    servis.tedarikci_ekle(tedarikci_adi="XYZ Bilişim")
+    servis.tedarikci_ekle(tedarikci_adi="ABC Kırtasiye", vkn=ABC_VKN)
+    servis.tedarikci_ekle(tedarikci_adi="XYZ Bilişim", vkn=XYZ_VKN)
     sarf_tolerans = ToleransKopyasi(
         fazla_teslimat_yuzde=Decimal("10"),
         fazla_teslimat_tl=Decimal("500"),

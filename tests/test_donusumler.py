@@ -135,7 +135,7 @@ def test_donusumden_once_yedek_alinir(tmp_path, servis_kur, sas1_faturasi_kur):
     eski_metin = _surum_2_dosyasi_kur(veri_dosyasi, servis_kur, sas1_faturasi_kur)
 
     servis = SatinAlmaServisi(veri_dosyasi)
-    servis.tedarikci_ekle("Yeni Tedarikçi")
+    servis.tedarikci_ekle("Yeni Tedarikçi", vkn="10000000146")
 
     yedek = tmp_path / "veri.json.surum2.bak"
     assert yedek.read_text(encoding="utf-8") == eski_metin

@@ -170,7 +170,8 @@ def bos_olabilir_tarih_sor(soru: str) -> date | None:
 
 
 def vade_gunu_sor() -> int | None:
-    """Faturanın vade gününü sorar; boş Enter varsayılanı seçer (E166).
+    """Vade gününü sorar (fatura, tedarikçi kartı); boş Enter varsayılanı
+    seçer (E166, E173).
 
     Returns:
         Girilen gün sayısı ya da None (servis VARSAYILAN_VADE_GUN kullanır).
@@ -326,21 +327,40 @@ def bulgulari_yazdir(sonuc: EslestirmeSonucu) -> None:
 def menu_tedarikci_ekle(servis: SatinAlmaServisi) -> Tedarikci:
     """Yeni tedarikçiyi kullanıcıdan alıp kaydettirir ve döndürür.
 
-    Firma adı isteğe bağlıdır; boş bırakılırsa None gönderilir. Tedarikçi
-    kodu sorulmaz, servis üretir. Ad boşsa (1a) bilgiler yeniden sorulur.
+    Sırayla ad, firma adı (boş bırakılabilir), vergi numarası ve vade günü
+    (Enter = varsayılan) sorulur. Aynı ya da benzer adlı kart varsa
+    listelenir ve "E" yazılmazsa vazgeçilir (Vazgecildi). Ad boşsa (1a),
+    vergi numarası geçersizse (1b, 1c) ya da vade aralık dışındaysa (1e)
+    bilgiler yeniden sorulur; aynı VKN başka kartta varsa (1d) alt menü
+    hatayı gösterir (E173).
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
 
     Returns:
         Eklenen Tedarikci (sipariş ekranındaki kısayol kullanır, E65).
+
+    Raises:
+        Vazgecildi: Benzer ad uyarısında kullanıcı devam etmezse.
     """
     while True:
         tedarikci_adi = input("Tedarikçi adı: ")
         firma_adi = bos_ise_none(input("Firma adı (boş bırakılabilir): "))
+        vkn = input("Vergi numarası (VKN 10 hane / TCKN 11 hane): ")
+        vade_gun = vade_gunu_sor()
+        benzerler = servis.benzer_adli_tedarikciler(tedarikci_adi)
+        if benzerler:
+            print("Uyarı: benzer adlı tedarikçi var:")
+            for benzer in benzerler:
+                print(f"  {benzer.tedarikci_kodu} - {benzer.tedarikci_adi}")
+            if input("Yine de eklensin mi? (E / H): ").strip().upper() != "E":
+                raise Vazgecildi
         try:
             tedarikci = servis.tedarikci_ekle(
-                tedarikci_adi=tedarikci_adi, firma_adi=firma_adi
+                tedarikci_adi=tedarikci_adi,
+                vkn=vkn,
+                firma_adi=firma_adi,
+                vade_gun=vade_gun,
             )
             print(f"Tedarikçi eklendi: {tedarikci.tedarikci_kodu}")
             return tedarikci
