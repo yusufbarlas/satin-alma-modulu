@@ -78,9 +78,15 @@ def olaylari_bul(onceki: DurumOzeti, simdiki: DurumOzeti) -> list[dict[str, obje
 
 
 def olaylari_yaz(
-    dosya_yolu: Path, olaylar: list[dict[str, object]], kullanici: str | None = None
+    dosya_yolu: Path,
+    olaylar: list[dict[str, object]],
+    zaman: datetime,
+    kullanici: str | None = None,
 ) -> None:
     """Olayları zaman ve kullanıcı alanıyla dosyanın sonuna ekler.
+
+    Zaman servisten gelir (işlemin tek anı, E157); fonksiyon saati kendisi
+    okumaz. Zaman dilimli yazılır, ör. "2026-11-02T06:00:00+00:00" (E155).
 
     Veri zaten kaydedildiği için yazma hatası işlemi geri almaz; hata
     loglanır (logger.exception) ve program devam eder.
@@ -88,15 +94,16 @@ def olaylari_yaz(
     Args:
         dosya_yolu: olaylar.jsonl dosyasının yolu.
         olaylar: olaylari_bul'un döndürdüğü liste.
+        zaman: İşlemin anı (UTC, zaman dilimli).
         kullanici: İşlemi yapan; v3a'daki rollere kadar None.
     """
     if not olaylar:
         return
-    zaman = datetime.now().isoformat(timespec="seconds")
+    zaman_metni = zaman.isoformat(timespec="seconds")
     try:
         with open(dosya_yolu, "a", encoding="utf-8") as dosya:
             for olay in olaylar:
-                satir = {"zaman": zaman, **olay, "kullanici": kullanici}
+                satir = {"zaman": zaman_metni, **olay, "kullanici": kullanici}
                 dosya.write(json.dumps(satir, ensure_ascii=False) + "\n")
     except OSError:
         logger.exception("Olay kaydı yazılamadı: %s", dosya_yolu)

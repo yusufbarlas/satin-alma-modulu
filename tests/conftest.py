@@ -5,7 +5,7 @@ dosyalarında parametre adıyla kullanılır, import edilmez.
 """
 
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,8 +15,47 @@ from satin_alma.depolama import bos_veri_olustur, kaydet
 from satin_alma.modeller import Fatura, Talep, ToleransKopyasi
 from satin_alma.servis import SatinAlmaServisi
 
+# 02.11.2026 09:00 İstanbul; test_tarihi ile aynı yerel gün.
+BASLANGIC_ANI = datetime(2026, 11, 2, 6, 0, tzinfo=UTC)
 
-def baslangic_verisini_kur(dosya_yolu: Path) -> SatinAlmaServisi:
+
+class SabitSaat:
+    """Testlerin saati: kendiliğinden ilerlemez, elle ileri alınır (E157).
+
+    Servis saati dışarıdan alır (bağımlılık enjeksiyonu); programda gerçek
+    saat, testlerde bu sınıf verilir. Nesne fonksiyon gibi çağrılır:
+    saat() → şu anki an (__call__). Böylece kayıt tarihi ve olay zamanı
+    her çalıştırmada aynı çıkar; vade, yaşlandırma gibi testler gerçek
+    takvime bağlı kalmaz.
+
+    Args:
+        baslangic: Saatin başlangıç anı, zaman dilimli (UTC).
+    """
+
+    def __init__(self, baslangic: datetime = BASLANGIC_ANI) -> None:
+        self.an = baslangic
+
+    def __call__(self) -> datetime:
+        """Saatin şu anki anını döndürür; an değişmez.
+
+        Returns:
+            Zaman dilimli an, ör. datetime(2026, 11, 2, 6, 0, tzinfo=UTC).
+        """
+        return self.an
+
+    def ileri_al(self, gun: int = 0, saat: int = 0) -> None:
+        """Saati verilen gün ve saat kadar ileri alır.
+
+        Args:
+            gun: Kaç gün ileri, ör. 30.
+            saat: Kaç saat ileri, ör. 15.
+        """
+        self.an += timedelta(days=gun, hours=saat)
+
+
+def baslangic_verisini_kur(
+    dosya_yolu: Path, saat: SabitSaat | None = None
+) -> SatinAlmaServisi:
     """Senaryolar için temiz başlangıç verisini kurar ve servisi döndürür.
 
     Verilen dosya boş veriyle temizlenir, o dosyayla yeni servis açılır,
@@ -27,6 +66,7 @@ def baslangic_verisini_kur(dosya_yolu: Path) -> SatinAlmaServisi:
 
     Args:
         dosya_yolu: Verinin yazılacağı dosya; testte tmp_path / "veri.json".
+        saat: Servisin saati; verilmezse yeni SabitSaat (E157).
 
     Returns:
         SatinAlmaServisi: TED-0001, TED-0002 ve SAS-0001 … SAS-0005
@@ -34,7 +74,9 @@ def baslangic_verisini_kur(dosya_yolu: Path) -> SatinAlmaServisi:
     """
     bos_veri = bos_veri_olustur()
     kaydet(bos_veri, dosya_yolu)
-    servis = SatinAlmaServisi(dosya_yolu)
+    if saat is None:
+        saat = SabitSaat()
+    servis = SatinAlmaServisi(dosya_yolu, saat)
     servis.tedarikci_ekle(tedarikci_adi="ABC Kırtasiye")
     servis.tedarikci_ekle(tedarikci_adi="XYZ Bilişim")
     sarf_tolerans = ToleransKopyasi(
@@ -226,15 +268,31 @@ def veri_dosyasi(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def servis(veri_dosyasi: Path) -> SatinAlmaServisi:
-    """Başlangıç verisi kurulmuş servis (eski baslangic_verisini_kur)."""
-    return baslangic_verisini_kur(veri_dosyasi)
+def saat() -> SabitSaat:
+    """Teste özel sabit saat; servis fixture'ı da aynı nesneyi kullanır.
+
+    Testte saat.ileri_al(gun=30) denince servisin saati de ilerler.
+    """
+    return SabitSaat()
 
 
 @pytest.fixture
-def servis_kur() -> Callable[[Path], SatinAlmaServisi]:
-    """Başka bir dosyaya ikinci bir başlangıç verisi kurmak için fabrika."""
-    return baslangic_verisini_kur
+def servis(veri_dosyasi: Path, saat: SabitSaat) -> SatinAlmaServisi:
+    """Başlangıç verisi kurulmuş, sabit saatli servis."""
+    return baslangic_verisini_kur(veri_dosyasi, saat)
+
+
+@pytest.fixture
+def servis_kur(saat: SabitSaat) -> Callable[[Path], SatinAlmaServisi]:
+    """Başka bir dosyaya ikinci bir başlangıç verisi kurmak için fabrika.
+
+    Kurulan servisler testin saatini paylaşır.
+    """
+
+    def kur(dosya_yolu: Path) -> SatinAlmaServisi:
+        return baslangic_verisini_kur(dosya_yolu, saat)
+
+    return kur
 
 
 @pytest.fixture

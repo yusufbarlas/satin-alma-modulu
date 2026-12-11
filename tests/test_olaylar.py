@@ -22,7 +22,8 @@ def test_olay_kaydi_olusma_durum_degisikligi_ve_iptali_yazar(servis, tmp_path):
     Başlangıç verisi tedarikçi ve siparişleri oluşturur; sonra bir talep
     açılıp onaylanır ve iptal edilir. Dosyada OLUSTURULDU, DURUM_DEGISTI
     (TASLAK → ONAYLANDI) ve IPTAL_EDILDI satırları olmalı; veri.json'ın
-    yanında durmalı.
+    yanında durmalı. Zaman sabit saatten gelir, UTC ve zaman dilimli
+    yazılır (E155, E157).
     """
     talep = servis.talep_ac(
         "Ahmet",
@@ -55,6 +56,7 @@ def test_olay_kaydi_olusma_durum_degisikligi_ve_iptali_yazar(servis, tmp_path):
         ("IPTAL_EDILDI", "ONAYLANDI", "ONAYLANDI"),
     ]
     assert all(olay["kullanici"] is None for olay in olaylar)
+    assert all(olay["zaman"] == "2026-11-02T06:00:00+00:00" for olay in olaylar)
 
 
 def test_kayit_hata_verince_olay_yazilmaz(servis, tmp_path, monkeypatch):
