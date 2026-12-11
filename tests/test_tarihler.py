@@ -15,6 +15,7 @@ import pytest
 from satin_alma.ayarlar import VARSAYILAN_VADE_GUN
 from satin_alma.hatalar import GecersizGirisError, IslemYapilamazError
 from satin_alma.servis import SatinAlmaServisi, yaslandirma_dilimi
+from satin_alma.tarihler import tarihe_cevir, tarihi_yaz
 
 TALEP_KALEMI = {
     "malzeme_adi": "Defter",
@@ -277,3 +278,29 @@ def test_eski_faturada_vade_bilinmiyor_dilimine_duser(servis, saat, sas1_faturas
     assert satirlar[0].vade_tarihi is None
     assert satirlar[0].gecikme_gun is None
     assert satirlar[0].dilim == "Vade bilinmiyor"
+
+
+@pytest.mark.parametrize(
+    ("metin", "beklenen"),
+    [
+        ("05.12.2026", date(2026, 12, 5)),
+        (" 29.02.2028 ", date(2028, 2, 29)),
+    ],
+)
+def test_tarihe_cevir_gecerli(metin, beklenen):
+    """E164 — GG.AA.YYYY; baştaki ve sondaki boşluk atılır."""
+    assert tarihe_cevir(metin) == beklenen
+
+
+@pytest.mark.parametrize("metin", ["31.02.2026", "2026-12-05", "5/12/2026", ""])
+def test_tarihe_cevir_gecersiz_28a(metin):
+    """28a — takvimde olmayan gün ya da başka biçim geçersiz."""
+    with pytest.raises(GecersizGirisError) as hata_bilgisi:
+        tarihe_cevir(metin)
+    assert hata_bilgisi.value.kod == "28a"
+
+
+def test_tarihi_yaz():
+    """E164 — ekranda GG.AA.YYYY; bilinmeyen tarih "—"."""
+    assert tarihi_yaz(date(2026, 12, 5)) == "05.12.2026"
+    assert tarihi_yaz(None) == "—"

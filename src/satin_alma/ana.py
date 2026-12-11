@@ -12,6 +12,7 @@ metotları çağırır (E100, E112).
 """
 
 from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from typing import Literal, TypeVar, overload
 
@@ -20,6 +21,7 @@ from satin_alma.ayarlar import (
     KARANTINA_KARAR_GEREKCELERI,
     KARAR_GEREKCELERI,
     ODEME_YONTEMLERI,
+    VARSAYILAN_VADE_GUN,
     VERI_DOSYASI,
     Gerekce,
 )
@@ -33,6 +35,7 @@ from satin_alma.hatalar import (
 from satin_alma.modeller import FaturaDurumu, NedenliMiktar, Talep, Tedarikci
 from satin_alma.para import tutara_cevir
 from satin_alma.servis import KalemGirdisi, SatinAlmaServisi
+from satin_alma.tarihler import tarihe_cevir, tarihi_yaz
 
 # Yardımcıların döndürdüğü tür, kendisine verilen sözlüğe / fonksiyona göre değişir.
 K = TypeVar("K")
@@ -118,6 +121,64 @@ def tam_sayi_sor(soru: str) -> int:
     """
     while True:
         metin = input(soru)
+        try:
+            return int(metin)
+        except ValueError:
+            hata_yaz(f"'{metin}' geçersiz; bir sayı yazın.")
+
+
+def tarih_sor(soru: str, varsayilan: date | None = None) -> date:
+    """Zorunlu tarihi GG.AA.YYYY olarak sorar; geçerli olana kadar tekrar.
+
+    varsayilan verilmişse boş Enter onu seçer ("Enter = bugün", E164);
+    verilmemişse boş giriş geçersizdir ve soru tekrarlanır.
+
+    Args:
+        soru: Ekrana yazılacak soru, ör. "Fatura tarihi (GG.AA.YYYY): ".
+        varsayilan: Boş Enter'ın değeri ya da None (zorunlu alan).
+
+    Returns:
+        Girilen tarih.
+    """
+    while True:
+        metin = input(soru)
+        if not metin.strip() and varsayilan is not None:
+            return varsayilan
+        try:
+            return tarihe_cevir(metin)
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def bos_olabilir_tarih_sor(soru: str) -> date | None:
+    """İsteğe bağlı tarihi sorar; boş Enter None döndürür (E164).
+
+    Args:
+        soru: Ekrana yazılacak soru.
+
+    Returns:
+        Girilen tarih ya da None.
+    """
+    while True:
+        metin = input(soru)
+        if not metin.strip():
+            return None
+        try:
+            return tarihe_cevir(metin)
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def vade_gunu_sor() -> int | None:
+    """Faturanın vade gününü sorar; boş Enter varsayılanı seçer (E166).
+
+    Returns:
+        Girilen gün sayısı ya da None (servis VARSAYILAN_VADE_GUN kullanır).
+    """
+    while True:
+        metin = input(f"Vade günü (Enter = {VARSAYILAN_VADE_GUN}): ")
+        if not metin.strip():
+            return None
         try:
             return int(metin)
         except ValueError:
@@ -490,8 +551,10 @@ def menu_siparis_onayla(servis: SatinAlmaServisi) -> None:
 def menu_mal_kabul(servis: SatinAlmaServisi) -> None:
     """Siparişin satırlarını gösterip gelen miktarları alır, mal kabul kaydettirir.
 
-    Satırlar siparişten sırayla gelir (kalem no sistemden, E3). Miktar
-    hatasında (4f, 4g, 4h) satırlar yeniden sorulur. Sonuçta her satırın
+    Önce irsaliye tarihi (Enter = bugün) ve numarası sorulur (E156).
+    Satırlar siparişten sırayla gelir (kalem no sistemden, E3). Miktar ya
+    da tarih hatasında (4f, 4g, 4h, 4j, 4k) tarih ve satırlar yeniden
+    sorulur. Sonuçta her satırın
     kabul / karantina / kapıda red miktarı ve belirleyici sınır (E75), bekleyen
     fatura eşleştiyse numarası (R2) gösterilir. Sipariş onaylı değilse, iptal
     edilmişse ya da aktif mal kabulü varsa (4b, 4c) ana menü yakalar.
@@ -504,6 +567,11 @@ def menu_mal_kabul(servis: SatinAlmaServisi) -> None:
     tir_kapida = tir_cevabi != "H"
 
     while True:
+        belge_tarihi = tarih_sor(
+            "İrsaliye tarihi (GG.AA.YYYY, Enter = bugün): ",
+            varsayilan=servis.bugun(),
+        )
+        irsaliye_no = bos_ise_none(input("İrsaliye no (boş bırakılabilir): "))
         kalemler: list[KalemGirdisi] = []
         for siparis_kalemi in siparis.siparis_kalemleri:
             print(
@@ -522,7 +590,11 @@ def menu_mal_kabul(servis: SatinAlmaServisi) -> None:
             kalemler.append(kalem)
         try:
             sonuc = servis.mal_kabul_kaydet(
-                siparis.siparis_no, kalemler, tir_kapida=tir_kapida
+                siparis.siparis_no,
+                kalemler,
+                tir_kapida=tir_kapida,
+                belge_tarihi=belge_tarihi,
+                irsaliye_no=irsaliye_no,
             )
             break
         except GecersizGirisError as hata:
@@ -549,11 +621,13 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
     """Sipariş satırlarını gösterir, fatura miktar ve fiyatlarını alıp kaydettirir.
 
     Satırlar siparişten sırayla gelir (E3); miktarı 0 girilen satırın fiyatı
-    sorulmaz ve satır oluşmaz (E10). Giriş hatasında (5d, 5g, 5h, 13a)
-    fatura no ve satırlar yeniden sorulur. Mal kabul varsa servis faturayı
-    hemen eşleştirir; sonuçta durum, toplam ve varsa bloke nedenleri
-    gösterilir. Sipariş onaylı değilse, iptal edilmişse, aktif faturası
-    varsa ya da mükerrerse (5b, 5c, 14a) ana menü yakalar.
+    sorulmaz ve satır oluşmaz (E10). Fatura tarihi zorunludur, varsayılanı
+    yoktur; vade günü boşsa varsayılan (E156, E166). Giriş hatasında (5d,
+    5g, 5h, 5j, 5k, 5l, 13a) fatura no, tarih ve satırlar yeniden sorulur.
+    Mal kabul varsa servis faturayı hemen eşleştirir; sonuçta durum,
+    toplam, vade ve varsa bloke nedenleri gösterilir. Sipariş onaylı
+    değilse, iptal edilmişse, aktif faturası varsa ya da mükerrerse (5b, 5c,
+    14a) ana menü yakalar.
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
@@ -562,6 +636,8 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
     while True:
         tedarikci_fatura_no = input("Tedarikçinin fatura numarası: ")
+        belge_tarihi = tarih_sor("Fatura tarihi (GG.AA.YYYY): ")
+        vade_gun = vade_gunu_sor()
         kalemler: list[KalemGirdisi] = []
         for siparis_kalemi in siparis.siparis_kalemleri:
             print(
@@ -588,7 +664,8 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
                 siparis.siparis_no,
                 tedarikci_fatura_no,
                 kalemler,
-                belge_tarihi=servis.bugun(),
+                belge_tarihi=belge_tarihi,
+                vade_gun=vade_gun,
             )
             break
         except GecersizGirisError as hata:
@@ -596,7 +673,7 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
     print(
         f"Fatura kaydedildi: {fatura.fatura_no} · {fatura.durum} "
-        f"· toplam {fatura.genel_toplam()}"
+        f"· toplam {fatura.genel_toplam()} · vade {tarihi_yaz(fatura.vade_tarihi())}"
     )
     if fatura.bloke_neden_kodlari:
         print(f"Bloke nedeni: {', '.join(fatura.bloke_neden_kodlari)}")
@@ -613,6 +690,7 @@ def talep_kalemlerini_sor() -> list[KalemGirdisi]:
     """Talep kalemlerini malzeme adı boş bırakılana kadar sorar (v1b).
 
     Fiyat zorunlu değildir: tahmini birim fiyat boş bırakılabilir (E121).
+    İstenen teslim tarihi de isteğe bağlıdır (E167).
 
     Returns:
         Kalem sözlüklerinin listesi (talep_ac'ın beklediği biçim).
@@ -631,13 +709,19 @@ def talep_kalemlerini_sor() -> list[KalemGirdisi]:
         tahmini = tutar_sor("  Tahmini birim fiyat (yoksa boş): ", bos_olabilir=True)
         if tahmini is not None:
             kalem["tahmini_birim_fiyat"] = tahmini
+        istenen = bos_olabilir_tarih_sor(
+            "  İstenen teslim tarihi (GG.AA.YYYY, yoksa boş): "
+        )
+        if istenen is not None:
+            kalem["istenen_teslim_tarihi"] = istenen
         kalemler.append(kalem)
 
 
 def menu_talep_ac(servis: SatinAlmaServisi) -> None:
     """Talep edeni ve kalemleri alıp satın alma talebi açtırır (E121).
 
-    Giriş hatasında (17a, 2b-2g) talep eden ve kalemler yeniden sorulur.
+    Giriş hatasında (17a, 17b, 2b-2g) talep eden ve kalemler yeniden
+    sorulur.
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
@@ -689,14 +773,29 @@ def menu_talep_reddet(servis: SatinAlmaServisi) -> None:
     print(f"Talep reddedildi: {talep.talep_no}")
 
 
+def teklif_tarihlerini_sor() -> tuple[date | None, date | None]:
+    """Teklifin isteğe bağlı iki tarihini sorar (E156, E167).
+
+    Returns:
+        (teklif tarihi, geçerlilik tarihi); boş geçilen None.
+    """
+    belge_tarihi = bos_olabilir_tarih_sor(
+        "Teklif tarihi (GG.AA.YYYY, boş bırakılabilir): "
+    )
+    gecerlilik_tarihi = bos_olabilir_tarih_sor(
+        "Geçerlilik tarihi (GG.AA.YYYY, boş bırakılabilir): "
+    )
+    return belge_tarihi, gecerlilik_tarihi
+
+
 def menu_teklif_kaydet(servis: SatinAlmaServisi) -> None:
     """Tedarikçinin teklifini alıp kaydettirir (E122).
 
     Kalemler bir talebe bağlanabilir; talep numarası verilirse onun
     satırları sorulur. Tedarikçi ya da bağlı talep bulunamazsa (19a)
-    tedarikçi ve kalemler, giriş hatasında (2b-2g, 13a, 19d, 19e, 19f)
-    kalemler yeniden sorulur. Talep onaysızsa ya da kalem talepte yoksa
-    (19b, 19c) ana menü yakalar.
+    tedarikçi ve kalemler, tarih hatasında (19g, 19h) iki tarih, giriş
+    hatasında (2b-2g, 13a, 19d, 19e, 19f) kalemler yeniden sorulur. Talep
+    onaysızsa ya da kalem talepte yoksa (19b, 19c) ana menü yakalar.
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
@@ -705,11 +804,16 @@ def menu_teklif_kaydet(servis: SatinAlmaServisi) -> None:
     tedarikci_teklif_no = bos_ise_none(
         input("Tedarikçinin teklif numarası (boş bırakılabilir): ")
     )
+    belge_tarihi, gecerlilik_tarihi = teklif_tarihlerini_sor()
     kalemler = kalemleri_sor(servis, tavan_sor=False)
     while True:
         try:
             teklif = servis.teklif_kaydet(
-                tedarikci_kodu, kalemler, tedarikci_teklif_no=tedarikci_teklif_no
+                tedarikci_kodu,
+                kalemler,
+                tedarikci_teklif_no=tedarikci_teklif_no,
+                belge_tarihi=belge_tarihi,
+                gecerlilik_tarihi=gecerlilik_tarihi,
             )
             break
         except KayitBulunamadiError as hata:
@@ -718,6 +822,9 @@ def menu_teklif_kaydet(servis: SatinAlmaServisi) -> None:
             kalemler = kalemleri_sor(servis, tavan_sor=False)
         except GecersizGirisError as hata:
             hata_yaz(hata)
+            if hata.kod in ("19g", "19h"):
+                belge_tarihi, gecerlilik_tarihi = teklif_tarihlerini_sor()
+                continue
             print("Kalemleri yeniden girin.")
             kalemler = kalemleri_sor(servis, tavan_sor=False)
     print(
@@ -1152,6 +1259,28 @@ def menu_karantinadakiler(servis: SatinAlmaServisi) -> None:
         )
 
 
+def menu_yaslandirma(servis: SatinAlmaServisi) -> None:
+    """Ödeme bekleyen faturaları vadeye göre yaşlandırıp listeler (E167).
+
+    Vadesi geçen satır "!" ile işaretlenir (uyarı); en çok geciken üstte.
+
+    Args:
+        servis: Açık SatinAlmaServisi nesnesi.
+    """
+    satirlar = servis.fatura_yaslandirma()
+    if not satirlar:
+        print("Ödeme bekleyen fatura yok.")
+        return
+    for satir in satirlar:
+        isaret = "!" if satir.gecikme_gun is not None and satir.gecikme_gun > 0 else " "
+        gecikme = "—" if satir.gecikme_gun is None else f"{satir.gecikme_gun} gün"
+        print(
+            f"{isaret} {satir.fatura_no} · {satir.siparis_no} · vade "
+            f"{tarihi_yaz(satir.vade_tarihi)} · gecikme {gecikme} · "
+            f"{satir.dilim} · kalan {satir.kalan_borc}"
+        )
+
+
 # ---------------------------------------------------------------------------
 # Ana menü
 # ---------------------------------------------------------------------------
@@ -1191,6 +1320,8 @@ MENU_SECENEKLERI = [
     ("24", "Sipariş iptal", menu_siparis_iptal),
     ("25", "Teklif iptal", menu_teklif_iptal),
     ("26", "Talep iptal", menu_talep_iptal),
+    (None, "Raporlar", None),
+    ("27", "Vadesi geçen faturalar (yaşlandırma)", menu_yaslandirma),
 ]
 
 

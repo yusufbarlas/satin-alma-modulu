@@ -3,8 +3,10 @@
 Her test ana menüyü kendi geçici klasöründe (tmp_path) baştan sona
 çalıştırır. input yerine sırayla cevap veren sahte bir fonksiyon konur
 (monkeypatch), ekrana yazılanlar capsys ile okunur; sonra veri dosyası
-yeniden açılıp kaydedilenler kontrol edilir. Menü tarih sormaz, bu yüzden
-belgelerin kayıt tarihi bugündür. Çalıştırma: proje klasöründe `pytest -v`.
+yeniden açılıp kaydedilenler kontrol edilir. Menü kayıt tarihini sormaz
+(bugündür); fatura tarihi zorunlu sorulur (testlerde geçmiş bir gün,
+01.11.2026), diğer tarihler boş Enter ile geçilir (E164, E167). Çalıştırma:
+proje klasöründe `pytest -v`.
 """
 
 import builtins
@@ -63,18 +65,20 @@ TALEP = [
     "SARF",
     "12,5",
     "",
-]  # 1 Talep aç → TLP-0001
+    "",
+]  # 1 Talep aç → TLP-0001 (tahmini fiyat, istenen tarih boş, bitir)
 TALEP_ONAY = ["2", "TLP-0001"]  # 2 Talep onayla
 
 
 def test_menu_basliklari_ve_cikis(tmp_path, monkeypatch, capsys):
-    """Menü grup başlıklarını ve 26 seçeneği yazar.
+    """Menü grup başlıklarını ve 27 seçeneği yazar.
 
     Geçersiz seçimde uyarır, 0 ile çıkar.
     """
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, ["99", "0"])
     assert "— Talep ve teklif —" in cikti
     assert "26 - Talep iptal" in cikti
+    assert "27 - Vadesi geçen faturalar (yaşlandırma)" in cikti
     assert "Geçersiz seçim." in cikti
     assert "Çıkış yapılıyor..." in cikti
 
@@ -94,9 +98,9 @@ def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(
         + TALEP_ONAY
         # 4 teklif kaydet: TED-0001, teklif no, talep TLP-0001, miktar 10,
         # fiyat 100, iskonto yok, ek kalem yok
-        + ["4", "TED-0001", "T-55", "TLP-0001", "10", "100", "", ""]
+        + ["4", "TED-0001", "T-55", "", "", "TLP-0001", "10", "100", "", ""]
         # 4 ikinci tedarikçi teklifi, pahalı
-        + ["4", "TED-0002", "", "TLP-0001", "10", "120", "", ""]
+        + ["4", "TED-0002", "", "", "", "TLP-0001", "10", "120", "", ""]
         # 5 pahalı teklifi reddet
         + ["5", "TKL-0002", "1", ""]
         # 8 tekliften sipariş
@@ -104,9 +108,9 @@ def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(
         # 9 onay
         + ["9", "SAS-0001"]
         # 10 mal kabul: tır kapıda, gelen 10, yanlış ürün yok
-        + ["10", "SAS-0001", "", "10", ""]
+        + ["10", "SAS-0001", "", "", "", "10", ""]
         # 11 fatura: no, miktar 10, fiyat 100, iskonto yok
-        + ["11", "SAS-0001", "F-1001", "10", "100", ""]
+        + ["11", "SAS-0001", "F-1001", "01.11.2026", "", "10", "100", ""]
         # 20 ödeme bekleyenler
         + ["20"]
         # 16 ödeme: tedarikçi, kısmi 400, bitir, yöntem 1, not yok
@@ -188,11 +192,13 @@ def test_menu_hata_yollari(tmp_path, monkeypatch, capsys):
             "SARF",
             "",
             "",
+            "",
             "Muhasebe",
             "Defter",
             "10",
             "adet",
             "SARF",
+            "",
             "",
             "",
         ]
@@ -238,8 +244,8 @@ def test_menu_odeme_hatalari_ve_iptaller(tmp_path, monkeypatch, capsys):
         TED
         + TED2
         + ["7", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
-        + ["9", "SAS-0001", "10", "SAS-0001", "", "10", ""]
-        + ["11", "SAS-0001", "F-1", "10", "100", ""]
+        + ["9", "SAS-0001", "10", "SAS-0001", "", "", "", "10", ""]
+        + ["11", "SAS-0001", "F-1", "01.11.2026", "", "10", "100", ""]
         # ödeme: kalan borcu aşan tutar (23e) → tekrar; yanlış yöntem yok
         # (seçenek); sonra doğru 300
         + [
@@ -297,6 +303,8 @@ def test_menu_teklif_iptal_ve_talep_iptal_ve_hatalar(tmp_path, monkeypatch, caps
             "4",
             "TED-9",
             "",
+            "",
+            "",
             "TLP-0001",
             "10",
             "50",
@@ -310,7 +318,22 @@ def test_menu_teklif_iptal_ve_talep_iptal_ve_hatalar(tmp_path, monkeypatch, caps
             "",
         ]
         # talepsiz teklif, iki kalem aynı talepten değil: bağsız, iskonto TUTAR 1
-        + ["4", "TED-0001", "", "", "Kalem", "3", "adet", "2", "SARF", "TUTAR", "1", ""]
+        + [
+            "4",
+            "TED-0001",
+            "",
+            "",
+            "",
+            "",
+            "Kalem",
+            "3",
+            "adet",
+            "2",
+            "SARF",
+            "TUTAR",
+            "1",
+            "",
+        ]
         + ["8", "TKL-0001"]
         # teklifi iptal → 22b
         + ["25", "TKL-0001", "1", ""]
@@ -363,9 +386,9 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
         TED
         + ["7", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
         + ["9", "SAS-0001"]
-        + ["11", "SAS-0001", "F-1", "10", "120", ""]  # mal yok: bekler
+        + ["11", "SAS-0001", "F-1", "01.11.2026", "", "10", "120", ""]  # mal yok
         + ["17"]
-        + ["10", "SAS-0001", "H", "15", ""]  # tır gitti, 15 geldi
+        + ["10", "SAS-0001", "H", "", "", "15", ""]  # tır gitti, 15 geldi
         + ["18", "19", "12", "FTR-0001"]
         + ["13", "FTR-0001", "1", ""]
         + ["15", "MKB-0001", "10", "1", "2", "1", ""]
@@ -385,8 +408,8 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
 FATURALI_SIPARIS = (
     ["7", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
     + ["9", "SAS-0001"]
-    + ["10", "SAS-0001", "", "10", ""]
-    + ["11", "SAS-0001", "F-1001", "10", "100", ""]
+    + ["10", "SAS-0001", "", "", "", "10", ""]
+    + ["11", "SAS-0001", "F-1001", "01.11.2026", "", "10", "100", ""]
 )
 
 
@@ -434,7 +457,7 @@ def test_menu_hata_oneki_ve_tutar_bicimi(tmp_path, monkeypatch, capsys):
     girdiler = (
         ["99"]
         # 1 talep: miktar "120.00" geçersiz, sonra "10"
-        + ["1", "Muhasebe", "Defter", "120.00", "10", "adet", "SARF", "", ""]
+        + ["1", "Muhasebe", "Defter", "120.00", "10", "adet", "SARF", "", "", ""]
         + ["0"]
     )
     cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
@@ -459,3 +482,42 @@ def test_menu_odemede_fatura_numarasi_aninda_kontrol(tmp_path, monkeypatch, caps
     assert "Hata: Fatura bulunamadı: 12" in cikti
     assert "Ödeme kaydedildi: ODM-0001 · HAVALE_EFT · toplam 400" in cikti
     assert servis.fatura_kalan_borc("FTR-0001") == Decimal("600")
+
+
+def test_menu_yaslandirma_listesi(tmp_path, monkeypatch, capsys):
+    """E167 — 27 yaşlandırma: 01.11.2026 tarihli, 30 gün vadeli faturanın
+    vadesi 01.12.2026; bugün ondan sonra olduğu için satır "!" ile uyarır."""
+    girdiler = TED + FATURALI_SIPARIS + ["27", "0"]
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "! FTR-0001 · SAS-0001 · vade 01.12.2026" in cikti
+    assert servis.fatura_bul("FTR-0001").vade_gun == 30
+
+
+def test_menu_gecersiz_tarih_tekrar_sorar(tmp_path, monkeypatch, capsys):
+    """28a — takvimde olmayan ya da yanlış biçimli tarih aynı soruyu tekrar
+    sordurur; fatura tarihi boş geçilemez (varsayılanı yok, E156)."""
+    girdiler = (
+        TED
+        + ["7", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
+        + ["9", "SAS-0001"]
+        + [
+            "11",
+            "SAS-0001",
+            "F-1",
+            "31.02.2026",
+            "2026-11-01",
+            "",
+            "01.11.2026",
+            "45",
+            "10",
+            "100",
+            "",
+        ]
+        + ["0"]
+    )
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Hata: Geçersiz tarih: 31.02.2026 (örnek: 05.12.2026)" in cikti
+    assert "Hata: Geçersiz tarih: 2026-11-01 (örnek: 05.12.2026)" in cikti
+    fatura = servis.fatura_bul("FTR-0001")
+    assert fatura.belge_tarihi.isoformat() == "2026-11-01"
+    assert fatura.vade_gun == 45

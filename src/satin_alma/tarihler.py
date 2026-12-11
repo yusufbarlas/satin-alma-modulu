@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from satin_alma.ayarlar import SAAT_DILIMI
+from satin_alma.hatalar import GecersizGirisError
 
 
 def gercek_saat() -> datetime:
@@ -46,3 +47,26 @@ def tarihi_yaz(tarih: date | None) -> str:
     if tarih is None:
         return "—"
     return tarih.strftime("%d.%m.%Y")
+
+
+def tarihe_cevir(metin: str) -> date:
+    """Kullanıcının yazdığı GG.AA.YYYY metnini tarihe çevirir (E164).
+
+    Baştaki ve sondaki boşluklar atılır. Takvimde olmayan gün (31.02) ve
+    başka biçimler ("2026-12-05", "5/12/2026") geçersizdir.
+
+    Args:
+        metin: Ör. "05.12.2026".
+
+    Returns:
+        date(2026, 12, 5).
+
+    Raises:
+        GecersizGirisError: Biçim ya da gün geçersizse (28a).
+    """
+    try:
+        return datetime.strptime(metin.strip(), "%d.%m.%Y").date()
+    except ValueError as hata:
+        raise GecersizGirisError(
+            f"Geçersiz tarih: {metin} (örnek: 05.12.2026)", kod="28a"
+        ) from hata
