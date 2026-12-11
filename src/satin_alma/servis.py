@@ -49,6 +49,7 @@ from satin_alma.modeller import (
     Fatura,
     FaturaDurumu,
     FaturaKalemi,
+    IrtibatKisisi,
     KarantinaKarari,
     MalKabul,
     MalKabulDagitimi,
@@ -798,6 +799,125 @@ class SatinAlmaServisi:
             if _ad_anahtari(tedarikci.tedarikci_adi) == aranan:
                 benzerler.append(tedarikci)
         return benzerler
+
+    def tedarikci_bul(self, tedarikci_kodu: str) -> Tedarikci:
+        """Tedarikçi kartını koduyla bulur ve döndürür; hiçbir şeyi değiştirmez.
+
+        Args:
+            tedarikci_kodu: Kart kodu, ör. "TED-0001".
+
+        Returns:
+            Bulunan Tedarikci.
+
+        Raises:
+            KayitBulunamadiError: Kod yoksa (29a).
+        """
+        return self._kayit_bul(self.tedarikciler, tedarikci_kodu, kod="29a")
+
+    def tedarikci_guncelle(
+        self,
+        tedarikci_kodu: str,
+        *,
+        tedarikci_adi: str | None = None,
+        firma_adi: str | None = None,
+        vkn: str | None = None,
+        vade_gun: int | None = None,
+    ) -> Tedarikci:
+        """Kartın ad, firma adı, VKN ve vadesini günceller (E173).
+
+        None verilen alan değişmez. Önce bütün kontroller yapılır, sonra
+        alanlar birlikte yazılır; bir alan hatalıysa hiçbiri değişmez. Vade
+        değişikliği sadece bundan sonra açılan siparişleri etkiler, eski
+        siparişlerdeki kopya kalır (E59 kalıbı).
+
+        Args:
+            tedarikci_kodu: Güncellenecek kart, ör. "TED-0001".
+            tedarikci_adi: Yeni ad; boş olamaz.
+            firma_adi: Yeni resmi unvan.
+            vkn: Yeni VKN / TCKN; başka kartta olamaz.
+            vade_gun: Yeni vade (gün), 0 ile AZAMI_VADE_GUN arasında.
+
+        Returns:
+            Güncellenmiş Tedarikci.
+
+        Raises:
+            KayitBulunamadiError: Kart yoksa (29a).
+            GecersizGirisError: Ad boşsa (1a), VKN geçersizse (1b, 1c),
+                vade aralık dışındaysa (1e).
+            IslemYapilamazError: VKN başka kartta kayıtlıysa (1d).
+        """
+        simdi = self.saat()
+        tedarikci = self.tedarikci_bul(tedarikci_kodu)
+        if tedarikci_adi is not None and not tedarikci_adi.strip():
+            raise GecersizGirisError("Tedarikçi adı boş olamaz", kod="1a")
+        if vkn is not None:
+            vkn = vergi_no_dogrula(vkn)
+            self._vkn_baska_kartta_yok(vkn, haric_kod=tedarikci.tedarikci_kodu)
+        if vade_gun is not None:
+            self._kart_vadesini_dogrula(vade_gun)
+
+        if tedarikci_adi is not None:
+            tedarikci.tedarikci_adi = tedarikci_adi.strip()
+        if firma_adi is not None:
+            tedarikci.firma_adi = firma_adi
+        if vkn is not None:
+            tedarikci.vkn = vkn
+        if vade_gun is not None:
+            tedarikci.vade_gun = vade_gun
+        self._kaydet(simdi)
+        return tedarikci
+
+    def irtibat_kisisi_ekle(
+        self,
+        tedarikci_kodu: str,
+        ad: str,
+        soyad: str,
+        telefon: str | None = None,
+        eposta: str | None = None,
+    ) -> IrtibatKisisi:
+        """Karta irtibat kişisi ekler ve döndürür (E173).
+
+        E-posta yazılmışsa basit biçim kontrolü yapılır: "@" işaretinin iki
+        yanı dolu, alan adında nokta var (ör. "ayse@abc.com.tr").
+
+        Args:
+            tedarikci_kodu: Kart, ör. "TED-0001".
+            ad: Zorunlu.
+            soyad: Zorunlu.
+            telefon: İsteğe bağlı.
+            eposta: İsteğe bağlı.
+
+        Returns:
+            Eklenen IrtibatKisisi.
+
+        Raises:
+            KayitBulunamadiError: Kart yoksa (29a).
+            GecersizGirisError: Ad ya da soyad boşsa (1f), e-posta biçimi
+                hatalıysa (1g).
+        """
+        simdi = self.saat()
+        tedarikci = self.tedarikci_bul(tedarikci_kodu)
+        if not ad.strip() or not soyad.strip():
+            raise GecersizGirisError(
+                "İrtibat kişisinin adı ve soyadı boş olamaz", kod="1f"
+            )
+        if eposta is not None:
+            eposta = eposta.strip()
+            kullanici, at_isareti, alan_adi = eposta.partition("@")
+            if not kullanici or not at_isareti or "." not in alan_adi.strip("."):
+                raise GecersizGirisError(
+                    f"E-posta biçimi hatalı (örnek: ayse@abc.com.tr): {eposta}",
+                    kod="1g",
+                )
+        kisi = IrtibatKisisi(
+            ad=ad.strip(),
+            soyad=soyad.strip(),
+            telefon=telefon.strip() if telefon else None,
+            eposta=eposta,
+        )
+        tedarikci.irtibat_kisileri.append(kisi)
+        self._kaydet(simdi)
+        return kisi
 
     def talep_ac(
         self,
