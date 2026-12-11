@@ -1,5 +1,7 @@
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import TypeVar
 
 from satin_alma.ayarlar import (
     BulguNedeni,
@@ -73,6 +75,37 @@ TEKLIF_DURUM_GECISLERI = {
     TeklifDurumu.ACIK: [TeklifDurumu.REDDEDILDI],
     TeklifDurumu.REDDEDILDI: [],
 }
+D = TypeVar("D", bound=EtiketliEnum)
+
+
+def gecisi_dogrula(
+    belge_no: str,
+    mevcut_durum: D,
+    yeni_durum: D,
+    gecis_tablosu: Mapping[D, Sequence[D]],
+) -> None:
+    """Durum geçişinin geçiş tablosunda izinli olup olmadığını kontrol eder.
+
+    Siparis, Fatura, Talep ve Teklif'in durum_degistir metotlarının ortak
+    kontrolü (E163). Hiçbir şeyi değiştirmez; durumu çağıran sınıf yazar.
+    D her çağrıda tek bir enum türüne bağlanır (ör. SiparisDurumu); iki
+    farklı enum türünü karıştırmak mypy hatasıdır.
+
+    Args:
+        belge_no: Hata mesajında gösterilen belge, ör. "SAS-0001".
+        mevcut_durum: Belgenin şu anki durumu.
+        yeni_durum: Hedef durum.
+        gecis_tablosu: Durum → izinli hedef durumlar, ör.
+            SIPARIS_DURUM_GECISLERI.
+
+    Raises:
+        IslemYapilamazError: Geçişe izin yoksa (26b).
+    """
+    if yeni_durum not in gecis_tablosu[mevcut_durum]:
+        raise IslemYapilamazError(
+            f"{belge_no}: {mevcut_durum} → {yeni_durum} geçişine izin yok",
+            kod="26b",
+        )
 
 
 @dataclass
@@ -260,12 +293,7 @@ class Siparis:
         Raises:
             IslemYapilamazError: Geçişe izin yoksa (ör. ONAYLANDI → TASLAK).
         """
-        izinli_durumlar = SIPARIS_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.siparis_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.siparis_no, self.durum, yeni_durum, SIPARIS_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
@@ -513,12 +541,7 @@ class Fatura:
         Raises:
             IslemYapilamazError: Geçişe izin yoksa (ör. ONAYLANDI → BLOKE).
         """
-        izinli_durumlar = FATURA_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.fatura_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.fatura_no, self.durum, yeni_durum, FATURA_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
@@ -588,12 +611,7 @@ class Talep:
             IslemYapilamazError: Geçişe izin yoksa (ör. ONAYLANDI → REDDEDILDI;
                 26b, servis önce 18b verir).
         """
-        izinli_durumlar = TALEP_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.talep_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.talep_no, self.durum, yeni_durum, TALEP_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
@@ -694,12 +712,7 @@ class Teklif:
             IslemYapilamazError: Geçişe izin yoksa (ör. REDDEDILDI → ACIK;
                 26b, servis önce 21b verir).
         """
-        izinli_durumlar = TEKLIF_DURUM_GECISLERI[self.durum]
-        if yeni_durum not in izinli_durumlar:
-            raise IslemYapilamazError(
-                f"{self.teklif_no}: {self.durum} → {yeni_durum} geçişine izin yok",
-                kod="26b",
-            )
+        gecisi_dogrula(self.teklif_no, self.durum, yeni_durum, TEKLIF_DURUM_GECISLERI)
         self.durum = yeni_durum
 
 
