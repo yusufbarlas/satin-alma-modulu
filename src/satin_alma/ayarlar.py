@@ -77,6 +77,9 @@ KALEM_NO_ARTISI = 10
 # İş tarihleri ve ekrandaki saat bu dilimde; olay ve oluşturma zamanı UTC
 # saklanır (E155).
 SAAT_DILIMI = "Europe/Istanbul"
+# Fatura vadesi verilmezse kullanılan gün; Tedarikçi kartı paketinde
+# varsayılanın kaynağı tedarikçinin kartı olur (E166).
+VARSAYILAN_VADE_GUN = 30
 VERI_SURUMU = 3
 # Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
 # terminalin bulunduğu klasördeki varsayılan ad kullanılır.

@@ -55,6 +55,7 @@ def test_kapat_ac_belgeler_ve_sayaclar_geri_gelir(tmp_path, servis_kur):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)

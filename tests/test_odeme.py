@@ -151,6 +151,7 @@ def test_tek_odemeyle_iki_fatura_kapanir(servis, sas1_faturasi_kur):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     kaydedilen_odeme = servis.odeme_kaydet(

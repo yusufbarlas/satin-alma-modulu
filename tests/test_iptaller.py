@@ -47,6 +47,7 @@ def test_faturali_mal_kabul_fatura_iptal_edilmeden_iptal_edilmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError):
@@ -88,6 +89,7 @@ def test_iptal_edilen_fatura_numarasi_yeniden_girilebilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     servis.fatura_iptal_et(
@@ -109,6 +111,7 @@ def test_iptal_edilen_fatura_numarasi_yeniden_girilebilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert yanlis_fatura.iptal_bilgisi.iptal_edildi is True
@@ -140,6 +143,7 @@ def test_bekleyen_faturali_siparis_fatura_iptal_edilmeden_iptal_edilmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError):
@@ -177,6 +181,7 @@ def test_eksik_teslimat_dogru_faturayla_onaylanir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
     siparis_kalemi = servis.siparis_bul("SAS-0001").siparis_kalemleri[0]
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
@@ -209,6 +214,7 @@ def test_mal_gelmezse_fatura_reddedilir_siparis_iptal_edilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     servis.reddet(kaydedilen_fatura.fatura_no, "MAL_TESLIM_EDILMEDI", tarih=test_tarihi)
@@ -251,6 +257,7 @@ def test_reddedilen_fatura_mal_kabul_iptalini_engellemez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     servis.reddet(kaydedilen_fatura.fatura_no, "MIKTAR_HATALI", tarih=test_tarihi)

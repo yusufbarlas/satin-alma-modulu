@@ -36,6 +36,7 @@ def test_bekleyen_faturalar_listesi_mal_gelince_bosalir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert servis.bekleyen_faturalari_listele() == [kaydedilen_fatura]

@@ -51,6 +51,7 @@ def test_ayni_tedarikci_ayni_fatura_numarasini_iki_kez_giremez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError, match="FTR-0001"):
@@ -65,6 +66,7 @@ def test_ayni_tedarikci_ayni_fatura_numarasini_iki_kez_giremez(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert len(servis.faturalar) == 1
 
@@ -96,6 +98,7 @@ def test_siparise_ikinci_aktif_fatura_girilmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError):
@@ -110,6 +113,7 @@ def test_siparise_ikinci_aktif_fatura_girilmez(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert len(servis.faturalar) == 1
 
@@ -132,6 +136,7 @@ def test_yuzde_yuz_oran_iskonto_reddedilir(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert servis.faturalar == {}
 
@@ -163,6 +168,7 @@ def test_miktari_sifir_kalem_faturaya_eklenmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert len(kaydedilen_fatura.fatura_kalemleri) == 1
@@ -197,6 +203,7 @@ def test_diger_gerekcesi_notsuzsa_fatura_iptal_edilmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(GecersizGirisError):
@@ -233,6 +240,7 @@ def test_sadece_bloke_fatura_serbest_birakilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError):
@@ -272,6 +280,7 @@ def test_reddedilmis_fatura_eslestirilemez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
     servis.reddet(kaydedilen_fatura.fatura_no, "FIYAT_HATALI", tarih=test_tarihi)
 
@@ -375,6 +384,7 @@ def test_serbest_birakmada_diger_notsuzsa_fatura_bloke_kalir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(GecersizGirisError):
@@ -438,6 +448,7 @@ def test_faturada_ayni_kalem_iki_satirda_girilemez(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert servis.faturalar == {}
     assert servis.sayaclar["FTR"] == 0
@@ -475,6 +486,7 @@ def test_mukerrer_fatura_kontrolu_bosluk_ve_harf_farkini_yok_sayar(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     with pytest.raises(IslemYapilamazError, match="FTR-0001"):
@@ -489,6 +501,7 @@ def test_mukerrer_fatura_kontrolu_bosluk_ve_harf_farkini_yok_sayar(servis):
                 },
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert kaydedilen_fatura.tedarikci_fatura_no == "F-1001"
     assert len(servis.faturalar) == 1
@@ -611,6 +624,7 @@ def test_miktar_ve_fiyat_decimal_olmalidir(servis):
                 {"siparis_kalem_no": 10, "miktar": Decimal("10"), "birim_fiyat": 100.0},
             ],
             tarih=test_tarihi,
+            belge_tarihi=test_tarihi,
         )
     assert hata_bilgisi.value.kod == "5f"
 

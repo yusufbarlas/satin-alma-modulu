@@ -585,7 +585,10 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
             kalemler.append(kalem)
         try:
             fatura = servis.fatura_kaydet(
-                siparis.siparis_no, tedarikci_fatura_no, kalemler
+                siparis.siparis_no,
+                tedarikci_fatura_no,
+                kalemler,
+                belge_tarihi=servis.bugun(),
             )
             break
         except GecersizGirisError as hata:

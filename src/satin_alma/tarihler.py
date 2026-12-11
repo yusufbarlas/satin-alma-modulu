@@ -32,3 +32,17 @@ def yerel_gun(an: datetime) -> date:
         Yerel gün, ör. date(2026, 11, 3).
     """
     return an.astimezone(ZoneInfo(SAAT_DILIMI)).date()
+
+
+def tarihi_yaz(tarih: date | None) -> str:
+    """Tarihi ekranda ve mesajlarda gösterilen biçime çevirir (E164).
+
+    Args:
+        tarih: Gösterilecek gün ya da None (eski kayıt: bilinmiyor).
+
+    Returns:
+        "GG.AA.YYYY" metni, ör. "05.12.2026"; None ise "—".
+    """
+    if tarih is None:
+        return "—"
+    return tarih.strftime("%d.%m.%Y")

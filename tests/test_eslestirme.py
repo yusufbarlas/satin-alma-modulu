@@ -48,6 +48,7 @@ def test_tam_eslesmede_fatura_onaylanir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
@@ -100,6 +101,7 @@ def test_fiyat_yuksekse_fatura_bloke_olur(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "BLOKE"
@@ -133,6 +135,7 @@ def test_faturalanan_kabulden_fazlaysa_miktar_fazla_bulgusu_cikar(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "BLOKE"
@@ -171,6 +174,7 @@ def test_bloke_fatura_gerekceyle_serbest_birakilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     servis.serbest_birak(
@@ -214,6 +218,7 @@ def test_reddedilen_fatura_aktif_sayilmaz_yeni_fatura_girilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     servis.reddet(reddedilen_fatura.fatura_no, "FIYAT_HATALI", tarih=test_tarihi)
@@ -233,6 +238,7 @@ def test_reddedilen_fatura_aktif_sayilmaz_yeni_fatura_girilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert reddedilen_fatura.durum == "REDDEDILDI"
@@ -266,6 +272,7 @@ def test_once_gelen_fatura_mal_gelince_kendiliginden_onaylanir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "ESLESME_BEKLIYOR"
@@ -323,6 +330,7 @@ def test_fiyat_toleransi_sinirlari(
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == beklenen_durum
@@ -353,6 +361,7 @@ def test_kucuk_fark_esiginin_altindaki_fark_yok_sayilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
@@ -380,6 +389,7 @@ def test_tl_tavani_yuzdeden_kucukse_izni_belirler(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "BLOKE"
@@ -437,6 +447,7 @@ def test_tanimsiz_alt_sinirda_dusuk_fiyata_bakilmaz(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
@@ -467,6 +478,7 @@ def test_fiyatlar_iskonto_dusulmus_net_fiyatla_karsilastirilir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
@@ -498,6 +510,7 @@ def test_ayar_degisse_de_siparisteki_tolerans_kopyasi_gecer(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     yeni_tolerans = ToleransKopyasi(
@@ -544,6 +557,7 @@ def test_ayar_degisse_de_siparisteki_tolerans_kopyasi_gecer(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert eski_fatura.durum == "ONAYLANDI"
@@ -578,6 +592,7 @@ def test_kalem_fiyatlari_yer_degistirirse_fatura_bloke_olur(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "BLOKE"
@@ -610,6 +625,7 @@ def test_tutar_iskontodan_sonra_tek_kez_yuvarlanir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "ONAYLANDI"
@@ -668,6 +684,7 @@ def test_sifir_alt_sinir_hic_izin_yok_demektir(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     assert kaydedilen_fatura.durum == "BLOKE"
@@ -705,6 +722,7 @@ def test_bloke_nedeni_ayrintisi_faturayi_degistirmez(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     ayrinti = servis.fatura_ayrintisini_hesapla(kaydedilen_fatura.fatura_no)

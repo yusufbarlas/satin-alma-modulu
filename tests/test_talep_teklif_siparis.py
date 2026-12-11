@@ -417,6 +417,7 @@ def test_talepten_odemeye_uctan_uca_akis(servis, onayli_talep_kur):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
     kaydedilen_odeme = servis.odeme_kaydet(

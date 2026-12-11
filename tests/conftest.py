@@ -258,6 +258,7 @@ def _sas1_faturasi_kur(
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
 
 

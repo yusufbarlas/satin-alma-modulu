@@ -22,6 +22,7 @@ from satin_alma.ayarlar import (
     OLAY_DOSYASI_ADI,
     ONEKLER,
     TOLERANSLAR,
+    VARSAYILAN_VADE_GUN,
     Gerekce,
     IskontoTuru,
     KapidaRedNedeni,
@@ -67,7 +68,7 @@ from satin_alma.modeller import (
 )
 from satin_alma.olaylar import DurumOzeti, olaylari_bul, olaylari_yaz
 from satin_alma.para import iskontoyu_dogrula, net_fiyat_hesapla
-from satin_alma.tarihler import gercek_saat, yerel_gun
+from satin_alma.tarihler import gercek_saat, tarihi_yaz, yerel_gun
 
 # Menüden (ve v3a'da API'den) gelen kalem sözlüğü; alanlar servis içinde
 # doğrulanır. v3a'da Pydantic modeli bunun yerini alır (E140).
@@ -136,6 +137,53 @@ BELGE_TURLERI = (
     ("faturalar", "Fatura"),
     ("odemeler", "Ödeme"),
 )
+
+
+def _belge_tarihini_dogrula(
+    belge_tarihi: date, kayit_tarihi: date, bugun: date, belge_adi: str, kod: str
+) -> None:
+    """Dışarıdan gelen kâğıdın tarihini kontrol eder (E156, E167).
+
+    Belge tarihi (SAP BLDAT) kayıt tarihinden (BUDAT) ve bugünden ileri
+    olamaz; kayıt tarihinin kendisi ileri olabilir (dönem kontrolü v3
+    sonrası).
+
+    Args:
+        belge_tarihi: Kâğıttaki tarih.
+        kayit_tarihi: Belgenin kayıt tarihi.
+        bugun: İşlemin yerel günü.
+        belge_adi: Mesajda görünen ad, ör. "Fatura tarihi".
+        kod: Hata kodu; çağıran verir (4j, 5j, 19g).
+
+    Raises:
+        GecersizGirisError: Belge tarihi ileriyse.
+    """
+    if belge_tarihi > min(kayit_tarihi, bugun):
+        raise GecersizGirisError(
+            f"{belge_adi} ({tarihi_yaz(belge_tarihi)}) kayıt tarihinden "
+            f"({tarihi_yaz(kayit_tarihi)}) ve bugünden ileri olamaz",
+            kod=kod,
+        )
+
+
+def _siparisten_once_olamaz(kayit_tarihi: date, siparis: Siparis, kod: str) -> None:
+    """Siparişe bağlı belgenin kayıt tarihi siparişten önce olamaz (E53).
+
+    Args:
+        kayit_tarihi: Mal kabulün ya da faturanın kayıt tarihi.
+        siparis: Bağlı sipariş.
+        kod: Hata kodu; çağıran verir (4k, 5l).
+
+    Raises:
+        GecersizGirisError: Kayıt tarihi siparişin kayıt tarihinden önceyse.
+    """
+    if kayit_tarihi < siparis.kayit_tarihi:
+        raise GecersizGirisError(
+            f"Kayıt tarihi ({tarihi_yaz(kayit_tarihi)}) {siparis.siparis_no} "
+            f"siparişinin kayıt tarihinden ({tarihi_yaz(siparis.kayit_tarihi)}) "
+            f"önce olamaz",
+            kod=kod,
+        )
 
 
 # Saat: çağrılınca zaman dilimli şu anı döndüren fonksiyon (E157).
@@ -639,15 +687,16 @@ class SatinAlmaServisi:
             talep_eden: Talebi yapan kişi ya da birim, ör. "Muhasebe".
             kalemler: Kalem sözlüklerinin listesi. Zorunlu anahtarlar:
                 malzeme_adi, miktar, birim, kategori. İsteğe bağlı:
-                tahmini_birim_fiyat.
+                tahmini_birim_fiyat, istenen_teslim_tarihi (date).
             tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
             Oluşturulan Talep.
 
         Raises:
-            GecersizGirisError: talep_eden boşsa (17a); kalem kuralları
-                bozulursa (2b-2g).
+            GecersizGirisError: talep_eden boşsa (17a); istenen teslim tarihi
+                kayıt tarihinden önceyse (17b); kalem kuralları bozulursa
+                (2b-2g).
         """
         simdi = self.saat()
         if not talep_eden or not talep_eden.strip():
@@ -659,6 +708,14 @@ class SatinAlmaServisi:
         )
         if tarih is None:
             tarih = yerel_gun(simdi)
+        for kalem in kalemler:
+            istenen = kalem.get("istenen_teslim_tarihi")
+            if istenen is not None and istenen < tarih:
+                raise GecersizGirisError(
+                    f"İstenen teslim tarihi ({tarihi_yaz(istenen)}) kayıt "
+                    f"tarihinden ({tarihi_yaz(tarih)}) önce olamaz",
+                    kod="17b",
+                )
 
         talep_kalemleri = []
         kalem_no = KALEM_NO_ARTISI
@@ -671,6 +728,7 @@ class SatinAlmaServisi:
                     birim=kalem["birim"].strip().lower(),
                     kategori=Kategori(kalem["kategori"]),
                     tahmini_birim_fiyat=kalem.get("tahmini_birim_fiyat"),
+                    istenen_teslim_tarihi=kalem.get("istenen_teslim_tarihi"),
                 )
             )
             kalem_no += KALEM_NO_ARTISI
@@ -859,6 +917,8 @@ class SatinAlmaServisi:
         tedarikci_kodu: str,
         kalemler: list[KalemGirdisi],
         tedarikci_teklif_no: str | None = None,
+        belge_tarihi: date | None = None,
+        gecerlilik_tarihi: date | None = None,
         tarih: date | None = None,
     ) -> Teklif:
         """Tedarikçinin teklifini ACIK olarak kaydeder ve döndürür (E122).
@@ -878,6 +938,8 @@ class SatinAlmaServisi:
                 bağlı kalemde: talep_no, talep_kalem_no, miktar, birim_fiyat.
                 İsteğe bağlı: iskonto_turu, iskonto_degeri.
             tedarikci_teklif_no: Tedarikçinin kendi teklif numarası.
+            belge_tarihi: Tedarikçinin teklif tarihi; isteğe bağlı (E156).
+            gecerlilik_tarihi: Teklifin son geçerli günü; isteğe bağlı (E167).
             tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
@@ -924,6 +986,9 @@ class SatinAlmaServisi:
 
         if tarih is None:
             tarih = yerel_gun(simdi)
+        self._teklif_tarihlerini_dogrula(
+            belge_tarihi, gecerlilik_tarihi, tarih, yerel_gun(simdi)
+        )
         if tedarikci_teklif_no is not None:
             tedarikci_teklif_no = tedarikci_teklif_no.strip() or None
 
@@ -955,11 +1020,44 @@ class SatinAlmaServisi:
             teklif_kalemleri=teklif_kalemleri,
             kayit_tarihi=tarih,
             tedarikci_teklif_no=tedarikci_teklif_no,
+            belge_tarihi=belge_tarihi,
+            gecerlilik_tarihi=gecerlilik_tarihi,
             olusturma_zamani=simdi,
         )
         self.teklifler[teklif_no] = yeni_teklif
         self._kaydet(simdi)
         return yeni_teklif
+
+    def _teklif_tarihlerini_dogrula(
+        self,
+        belge_tarihi: date | None,
+        gecerlilik_tarihi: date | None,
+        kayit_tarihi: date,
+        bugun: date,
+    ) -> None:
+        """Teklifin isteğe bağlı iki tarihini kontrol eder (E156, E167).
+
+        Args:
+            belge_tarihi: Tedarikçinin teklif tarihi ya da None.
+            gecerlilik_tarihi: Teklifin son geçerli günü ya da None.
+            kayit_tarihi: Teklifin kayıt tarihi.
+            bugun: İşlemin yerel günü.
+
+        Raises:
+            GecersizGirisError: Teklif tarihi kayıt tarihinden ya da
+                bugünden ileriyse (19g), geçerlilik tarihi kayıt tarihinden
+                önceyse (19h).
+        """
+        if belge_tarihi is not None:
+            _belge_tarihini_dogrula(
+                belge_tarihi, kayit_tarihi, bugun, "Teklif tarihi", kod="19g"
+            )
+        if gecerlilik_tarihi is not None and gecerlilik_tarihi < kayit_tarihi:
+            raise GecersizGirisError(
+                f"Geçerlilik tarihi ({tarihi_yaz(gecerlilik_tarihi)}) kayıt "
+                f"tarihinden ({tarihi_yaz(kayit_tarihi)}) önce olamaz",
+                kod="19h",
+            )
 
     def teklif_bul(self, teklif_no: str) -> Teklif:
         """Teklifi numarasıyla bulur ve döndürür; hiçbir şeyi değiştirmez.
@@ -1329,9 +1427,18 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Teklif yoksa (20a).
             IslemYapilamazError: Teklif zaten siparişe dönüşmüşse ya da
-                ACIK değilse (20b); siparis_ac'ın diğer hataları.
+                ACIK değilse (20b), geçerlilik süresi dolmuşsa (20j);
+                siparis_ac'ın diğer hataları.
         """
         teklif = self._kayit_bul(self.teklifler, teklif_no, kod="20a")
+        if tarih is None:
+            tarih = self.bugun()
+        if teklif.gecerlilik_tarihi is not None and tarih > teklif.gecerlilik_tarihi:
+            raise IslemYapilamazError(
+                f"{teklif_no}: teklifin geçerlilik süresi "
+                f"{tarihi_yaz(teklif.gecerlilik_tarihi)} tarihinde dolmuş",
+                kod="20j",
+            )
         if self.teklif_siparise_donustu_mu(teklif_no):
             raise IslemYapilamazError(
                 f"{teklif_no}: teklif zaten siparişe dönüşmüş",
@@ -1574,6 +1681,8 @@ class SatinAlmaServisi:
         kalemler: list[KalemGirdisi],
         tir_kapida: bool = True,
         mal_kabul_notu: str | None = None,
+        belge_tarihi: date | None = None,
+        irsaliye_no: str | None = None,
         tarih: date | None = None,
     ) -> MalKabulSonucu:
         """Onaylı siparişe mal kabul kaydeder ve sonucu döndürür.
@@ -1592,6 +1701,8 @@ class SatinAlmaServisi:
                 "yanlis_urun_miktari" (Decimal, yoksa 0).
             tir_kapida: Aşırı fazlalık kapıda geri verilebilir mi.
             mal_kabul_notu: İsteğe bağlı not.
+            belge_tarihi: İrsaliye tarihi; verilmezse kayıt tarihi (E156).
+            irsaliye_no: Tedarikçinin irsaliye numarası; isteğe bağlı.
             tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
@@ -1605,12 +1716,20 @@ class SatinAlmaServisi:
                 kalem siparişte yoksa (4d).
             GecersizGirisError: Miktar Decimal değilse (4e), negatifse (4f),
                 yanlış ürün gelen miktardan büyükse (4h), hiç kalem
-                oluşmadıysa (4g), aynı sipariş kalemi iki kez girildiyse (4i).
+                oluşmadıysa (4g), aynı sipariş kalemi iki kez girildiyse (4i),
+                irsaliye tarihi kayıt tarihinden ya da bugünden ileriyse (4j),
+                kayıt tarihi siparişten önceyse (4k).
         """
         simdi = self.saat()
         siparis = self._mal_kabul_yapilabilir_siparis(siparis_no)
         if tarih is None:
             tarih = yerel_gun(simdi)
+        if belge_tarihi is None:
+            belge_tarihi = tarih
+        _belge_tarihini_dogrula(
+            belge_tarihi, tarih, yerel_gun(simdi), "İrsaliye tarihi", kod="4j"
+        )
+        _siparisten_once_olamaz(tarih, siparis, kod="4k")
 
         siparis_kalemleri = {}
         for siparis_kalemi in siparis.siparis_kalemleri:
@@ -1662,6 +1781,8 @@ class SatinAlmaServisi:
             mal_kabul_kalemleri=mal_kabul_kalemleri,
             kayit_tarihi=tarih,
             mal_kabul_notu=mal_kabul_notu,
+            belge_tarihi=belge_tarihi,
+            irsaliye_no=irsaliye_no,
             olusturma_zamani=simdi,
         )
         self.mal_kabuller[mal_kabul_no] = mal_kabul
@@ -1829,6 +1950,8 @@ class SatinAlmaServisi:
         siparis_no: str,
         tedarikci_fatura_no: str,
         kalemler: list[KalemGirdisi],
+        belge_tarihi: date,
+        vade_gun: int | None = None,
         tarih: date | None = None,
     ) -> Fatura:
         """Onaylı siparişe fatura kaydeder; mal geldiyse eşleştirir.
@@ -1846,6 +1969,10 @@ class SatinAlmaServisi:
             kalemler: Sözlük listesi. Her sözlükte "siparis_kalem_no" (int),
                 "miktar" ve "birim_fiyat" (Decimal); isteğe bağlı
                 "iskonto_turu" ve "iskonto_degeri".
+            belge_tarihi: Faturanın üstündeki tarih; zorunlu, vadenin baz
+                tarihi (E156).
+            vade_gun: Ödeme vadesi (gün); verilmezse VARSAYILAN_VADE_GUN
+                (E166).
             tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
@@ -1861,7 +1988,9 @@ class SatinAlmaServisi:
                 da fiyat Decimal değilse (5f), miktar negatifse ya da fiyat
                 ≤ 0 ise (5g), iskonto geçersizse
                 (13a), hiç kalem oluşmadıysa (5h), aynı sipariş kalemi
-                iki kez girildiyse (5i).
+                iki kez girildiyse (5i), fatura tarihi kayıt tarihinden ya da
+                bugünden ileriyse (5j), vade günü negatifse (5k), kayıt
+                tarihi siparişten önceyse (5l).
         """
         simdi = self.saat()
         siparis = self._faturalanabilir_siparis(siparis_no)
@@ -1876,6 +2005,14 @@ class SatinAlmaServisi:
 
         if tarih is None:
             tarih = yerel_gun(simdi)
+        _belge_tarihini_dogrula(
+            belge_tarihi, tarih, yerel_gun(simdi), "Fatura tarihi", kod="5j"
+        )
+        _siparisten_once_olamaz(tarih, siparis, kod="5l")
+        if vade_gun is None:
+            vade_gun = VARSAYILAN_VADE_GUN
+        if vade_gun < 0:
+            raise GecersizGirisError("Vade günü negatif olamaz", kod="5k")
 
         fatura_kalemleri = self._fatura_kalemlerini_kur(siparis, kalemler)
 
@@ -1886,6 +2023,8 @@ class SatinAlmaServisi:
             siparis_no=siparis_no,
             fatura_kalemleri=fatura_kalemleri,
             kayit_tarihi=tarih,
+            belge_tarihi=belge_tarihi,
+            vade_gun=vade_gun,
             olusturma_zamani=simdi,
         )
         self.faturalar[fatura_no] = fatura

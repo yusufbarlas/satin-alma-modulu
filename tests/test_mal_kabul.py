@@ -248,6 +248,7 @@ def test_kapida_yanlis_urun_ve_fazla_fatura_bloke_eder(servis):
             },
         ],
         tarih=test_tarihi,
+        belge_tarihi=test_tarihi,
     )
     mal_kabul_kalemi = mal_kabul_sonucu.mal_kabul.mal_kabul_kalemleri[0]
 

@@ -1,6 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import TypeVar
 
@@ -559,6 +559,20 @@ class Fatura:
     belge_tarihi: date | None = None
     vade_gun: int | None = None
     olusturma_zamani: datetime | None = None
+
+    def vade_tarihi(self) -> date | None:
+        """Faturanın son ödeme gününü hesaplar: belge tarihi + vade günü.
+
+        Vade elle yazılmaz, hesaplanır (E166); baz tarih faturanın üstündeki
+        tarihtir (E156). Eski faturada ikisinden biri yoksa vade bilinmez.
+
+        Returns:
+            Vade tarihi, ör. 01.12.2026 + 30 gün → date(2026, 12, 31);
+            belge_tarihi ya da vade_gun None ise None.
+        """
+        if self.belge_tarihi is None or self.vade_gun is None:
+            return None
+        return self.belge_tarihi + timedelta(days=self.vade_gun)
 
     def genel_toplam(self) -> Decimal:
         """Bütün kalem tutarlarının toplamı.
