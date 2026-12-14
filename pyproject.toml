@@ -57,6 +57,7 @@ module = [
     "test_olaylar",
     "test_talep_teklif_siparis",
     "test_tarihler",
+    "test_tedarikci",
 ]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false

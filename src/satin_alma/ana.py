@@ -21,6 +21,7 @@ from satin_alma.ayarlar import (
     KARANTINA_KARAR_GEREKCELERI,
     KARAR_GEREKCELERI,
     ODEME_YONTEMLERI,
+    TEDARIKCI_DURUM_GEREKCELERI,
     VARSAYILAN_VADE_GUN,
     VERI_DOSYASI,
     Gerekce,
@@ -32,7 +33,13 @@ from satin_alma.hatalar import (
     KayitBulunamadiError,
     SatinAlmaError,
 )
-from satin_alma.modeller import FaturaDurumu, NedenliMiktar, Talep, Tedarikci
+from satin_alma.modeller import (
+    TEDARIKCI_DURUM_GECISLERI,
+    FaturaDurumu,
+    NedenliMiktar,
+    Talep,
+    Tedarikci,
+)
 from satin_alma.para import tutara_cevir
 from satin_alma.servis import KalemGirdisi, SatinAlmaServisi
 from satin_alma.tarihler import tarihe_cevir, tarihi_yaz
@@ -169,14 +176,18 @@ def bos_olabilir_tarih_sor(soru: str) -> date | None:
             hata_yaz(hata)
 
 
-def vade_gunu_sor() -> int | None:
-    """Faturanın vade gününü sorar; boş Enter varsayılanı seçer (E166).
+def vade_gunu_sor(varsayilan: int = VARSAYILAN_VADE_GUN) -> int | None:
+    """Vade gününü sorar (fatura, tedarikçi kartı); boş Enter varsayılanı
+    seçer (E166, E173).
+
+    Args:
+        varsayilan: Soruda gösterilen gün; faturada siparişin vadesi.
 
     Returns:
-        Girilen gün sayısı ya da None (servis VARSAYILAN_VADE_GUN kullanır).
+        Girilen gün sayısı ya da None (servis varsayılanı kullanır).
     """
     while True:
-        metin = input(f"Vade günü (Enter = {VARSAYILAN_VADE_GUN}): ")
+        metin = input(f"Vade günü (Enter = {varsayilan}): ")
         if not metin.strip():
             return None
         try:
@@ -326,21 +337,40 @@ def bulgulari_yazdir(sonuc: EslestirmeSonucu) -> None:
 def menu_tedarikci_ekle(servis: SatinAlmaServisi) -> Tedarikci:
     """Yeni tedarikçiyi kullanıcıdan alıp kaydettirir ve döndürür.
 
-    Firma adı isteğe bağlıdır; boş bırakılırsa None gönderilir. Tedarikçi
-    kodu sorulmaz, servis üretir. Ad boşsa (1a) bilgiler yeniden sorulur.
+    Sırayla ad, firma adı (boş bırakılabilir), vergi numarası ve vade günü
+    (Enter = varsayılan) sorulur. Aynı ya da benzer adlı kart varsa
+    listelenir ve "E" yazılmazsa vazgeçilir (Vazgecildi). Ad boşsa (1a),
+    vergi numarası geçersizse (1b, 1c) ya da vade aralık dışındaysa (1e)
+    bilgiler yeniden sorulur; aynı VKN başka kartta varsa (1d) alt menü
+    hatayı gösterir (E173).
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
 
     Returns:
         Eklenen Tedarikci (sipariş ekranındaki kısayol kullanır, E65).
+
+    Raises:
+        Vazgecildi: Benzer ad uyarısında kullanıcı devam etmezse.
     """
     while True:
         tedarikci_adi = input("Tedarikçi adı: ")
         firma_adi = bos_ise_none(input("Firma adı (boş bırakılabilir): "))
+        vkn = input("Vergi numarası (VKN 10 hane / TCKN 11 hane): ")
+        vade_gun = vade_gunu_sor()
+        benzerler = servis.benzer_adli_tedarikciler(tedarikci_adi)
+        if benzerler:
+            print("Uyarı: benzer adlı tedarikçi var:")
+            for benzer in benzerler:
+                print(f"  {benzer.tedarikci_kodu} - {benzer.tedarikci_adi}")
+            if input("Yine de eklensin mi? (E / H): ").strip().upper() != "E":
+                raise Vazgecildi
         try:
             tedarikci = servis.tedarikci_ekle(
-                tedarikci_adi=tedarikci_adi, firma_adi=firma_adi
+                tedarikci_adi=tedarikci_adi,
+                vkn=vkn,
+                firma_adi=firma_adi,
+                vade_gun=vade_gun,
             )
             print(f"Tedarikçi eklendi: {tedarikci.tedarikci_kodu}")
             return tedarikci
@@ -375,6 +405,121 @@ def tedarikci_sec(servis: SatinAlmaServisi) -> str:
     if secim == "Y":
         return menu_tedarikci_ekle(servis).tedarikci_kodu
     return secim
+
+
+def tedarikci_karti_yazdir(tedarikci: Tedarikci) -> None:
+    """Kartın bütün alanlarını ve irtibat kişilerini ekrana yazar (E173)."""
+    print(f"{tedarikci.tedarikci_kodu} · {tedarikci.tedarikci_adi}")
+    print(f"  Firma adı: {tedarikci.firma_adi or '—'}")
+    print(f"  Vergi no: {tedarikci.vkn or '— (eski kart, güncelleyin)'}")
+    print(f"  Durum: {tedarikci.durum.etiket}")
+    if tedarikci.durum_gerekcesi:
+        gerekce = Gerekce(tedarikci.durum_gerekcesi).etiket
+        notu = f" ({tedarikci.durum_notu})" if tedarikci.durum_notu else ""
+        print(f"  Durum gerekçesi: {gerekce}{notu}")
+    vade = tedarikci.vade_gun if tedarikci.vade_gun is not None else "—"
+    print(f"  Vade (gün): {vade}")
+    if not tedarikci.irtibat_kisileri:
+        print("  İrtibat kişisi yok.")
+    for kisi in tedarikci.irtibat_kisileri:
+        print(
+            f"  İrtibat: {kisi.ad} {kisi.soyad} · {kisi.telefon or '—'} "
+            f"· {kisi.eposta or '—'}"
+        )
+
+
+def menu_tedarikci_karti(servis: SatinAlmaServisi) -> None:
+    """Kodu sorulan tedarikçinin kartını gösterir; kod yoksa tekrar sorar."""
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    tedarikci_karti_yazdir(tedarikci)
+
+
+def menu_tedarikci_listesi(servis: SatinAlmaServisi) -> None:
+    """Bütün tedarikçileri kod, ad, durum ve VKN ile listeler."""
+    tedarikciler = servis.tedarikcileri_listele()
+    if not tedarikciler:
+        print("Kayıtlı tedarikçi yok.")
+    for tedarikci in tedarikciler:
+        print(
+            f"  {tedarikci.tedarikci_kodu} · {tedarikci.tedarikci_adi} · "
+            f"{tedarikci.durum.etiket} · VKN {tedarikci.vkn or '—'}"
+        )
+
+
+def menu_tedarikci_guncelle(servis: SatinAlmaServisi) -> None:
+    """Kartın adını, firma adını, VKN'sini ve vadesini günceller (E173).
+
+    Her soruda boş Enter o alanı değiştirmez; geçersiz VKN ya da vade
+    (1b, 1c, 1e) bilgileri yeniden sordurur; başka kartın VKN'si (1d) alt
+    menüde hata olarak görünür.
+    """
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    tedarikci_karti_yazdir(tedarikci)
+    print("Değiştirmek istemediğiniz alanı boş bırakın.")
+    while True:
+        tedarikci_adi = bos_ise_none(input("Yeni ad: "))
+        firma_adi = bos_ise_none(input("Yeni firma adı: "))
+        vkn = bos_ise_none(input("Yeni vergi numarası: "))
+        mevcut_vade = tedarikci.vade_gun
+        if mevcut_vade is None:
+            mevcut_vade = VARSAYILAN_VADE_GUN
+        vade_gun = vade_gunu_sor(mevcut_vade)
+        try:
+            servis.tedarikci_guncelle(
+                tedarikci.tedarikci_kodu,
+                tedarikci_adi=tedarikci_adi,
+                firma_adi=firma_adi,
+                vkn=vkn,
+                vade_gun=vade_gun,
+            )
+            print(f"Kart güncellendi: {tedarikci.tedarikci_kodu}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def menu_irtibat_kisisi_ekle(servis: SatinAlmaServisi) -> None:
+    """Karta irtibat kişisi ekler; ad / soyad boşsa ya da e-posta hatalıysa
+    (1f, 1g) bilgiler yeniden sorulur."""
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    while True:
+        ad = input("Ad: ")
+        soyad = input("Soyad: ")
+        telefon = bos_ise_none(input("Telefon (boş bırakılabilir): "))
+        eposta = bos_ise_none(input("E-posta (boş bırakılabilir): "))
+        try:
+            servis.irtibat_kisisi_ekle(
+                tedarikci.tedarikci_kodu, ad, soyad, telefon=telefon, eposta=eposta
+            )
+            print(f"İrtibat kişisi eklendi: {tedarikci.tedarikci_kodu}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def menu_tedarikci_durumu(servis: SatinAlmaServisi) -> None:
+    """Kartı bloke eder, pasife alır ya da aktif yapar (E173).
+
+    Sadece izinli hedef durumlar listelenir (TEDARIKCI_DURUM_GECISLERI);
+    gerekçe hedef duruma göre sorulur. DIGER notsuzsa (29c) gerekçe yeniden
+    sorulur.
+    """
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    print(f"Şu anki durum: {tedarikci.durum.etiket}")
+    hedefler = {
+        durum: durum.etiket for durum in TEDARIKCI_DURUM_GECISLERI[tedarikci.durum]
+    }
+    yeni_durum = secenek_sor(hedefler, "Yeni durum numarası: ")
+    while True:
+        gerekce, notu = gerekce_sor(TEDARIKCI_DURUM_GEREKCELERI[yeni_durum])
+        try:
+            servis.tedarikci_durumu_degistir(
+                tedarikci.tedarikci_kodu, yeni_durum, gerekce, notu=notu
+            )
+            print(f"Durum değişti: {tedarikci.tedarikci_kodu} · {yeni_durum.etiket}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
 
 
 def siparis_kalemlerini_sor(
@@ -622,12 +767,14 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
     Satırlar siparişten sırayla gelir (E3); miktarı 0 girilen satırın fiyatı
     sorulmaz ve satır oluşmaz (E10). Fatura tarihi zorunludur, varsayılanı
-    yoktur; vade günü boşsa varsayılan (E156, E166). Giriş hatasında (5d,
-    5g, 5h, 5j, 5k, 5l, 13a) fatura no, tarih ve satırlar yeniden sorulur.
-    Mal kabul varsa servis faturayı hemen eşleştirir; sonuçta durum,
-    toplam, vade ve varsa bloke nedenleri gösterilir. Sipariş onaylı
-    değilse, iptal edilmişse, aktif faturası varsa ya da mükerrerse (5b, 5c,
-    14a) ana menü yakalar.
+    yoktur; vade günü boşsa siparişin vadesi; faturadaki vergi numarası
+    isteğe bağlı, kartla karşılaştırılır (E156, E166, E173). Giriş
+    hatasında (1b, 1c, 5d, 5g, 5h, 5j, 5k, 5l, 13a) fatura no, vergi
+    numarası, tarih ve satırlar yeniden sorulur. Mal kabul varsa servis
+    faturayı hemen eşleştirir; sonuçta durum, toplam, vade ve varsa bloke
+    nedenleri gösterilir. Sipariş onaylı değilse, iptal edilmişse, aktif
+    faturası varsa, mükerrerse ya da vergi numarası kartla uyuşmuyorsa
+    (5b, 5c, 5n, 14a) alt menü yakalar.
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
@@ -636,8 +783,11 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
     while True:
         tedarikci_fatura_no = input("Tedarikçinin fatura numarası: ")
+        tedarikci_vkn = bos_ise_none(
+            input("Faturadaki vergi numarası (boş bırakılabilir): ")
+        )
         belge_tarihi = tarih_sor("Fatura tarihi (GG.AA.YYYY): ")
-        vade_gun = vade_gunu_sor()
+        vade_gun = vade_gunu_sor(servis.fatura_vadesi(siparis.siparis_no))
         kalemler: list[KalemGirdisi] = []
         for siparis_kalemi in siparis.siparis_kalemleri:
             print(
@@ -666,6 +816,7 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
                 kalemler,
                 belge_tarihi=belge_tarihi,
                 vade_gun=vade_gun,
+                tedarikci_vkn=tedarikci_vkn,
             )
             break
         except GecersizGirisError as hata:
@@ -1287,103 +1438,119 @@ def menu_yaslandirma(servis: SatinAlmaServisi) -> None:
 
 MENU_AYRACI = "=" * 40
 
-MENU_SECENEKLERI = [
-    (None, "Talep ve teklif", None),
-    ("1", "Talep aç", menu_talep_ac),
-    ("2", "Talep onayla", menu_talep_onayla),
-    ("3", "Talep reddet", menu_talep_reddet),
-    ("4", "Teklif kaydet", menu_teklif_kaydet),
-    ("5", "Teklif reddet", menu_teklif_reddet),
-    (None, "Sipariş", None),
-    ("6", "Tedarikçi ekle", menu_tedarikci_ekle),
-    ("7", "Sipariş aç (talepten ya da talepsiz)", menu_siparis_ac),
-    ("8", "Tekliften sipariş aç", menu_tekliften_siparis_ac),
-    ("9", "Sipariş onayla", menu_siparis_onayla),
-    (None, "Mal kabul ve fatura", None),
-    ("10", "Mal kabul", menu_mal_kabul),
-    ("11", "Fatura", menu_fatura),
-    ("12", "Fatura ayrıntısı / bloke nedeni", menu_fatura_ayrintisi),
-    ("13", "Faturayı serbest bırak", menu_serbest_birak),
-    ("14", "Faturayı reddet", menu_reddet),
-    ("15", "Karantina kararı", menu_karantina_karari),
-    (None, "Ödeme", None),
-    ("16", "Ödeme kaydet", menu_odeme_kaydet),
-    (None, "Bekleyen işler", None),
-    ("17", "Bekleyen faturalar (mal bekleyen)", menu_bekleyen_faturalar),
-    ("18", "Bloke faturalar", menu_bloke_faturalar),
-    ("19", "Karantinadakiler", menu_karantinadakiler),
-    ("20", "Ödeme bekleyen faturalar", menu_odeme_bekleyen_faturalar),
-    (None, "İptaller (zincir tersten)", None),
-    ("21", "Ödeme iptal", menu_odeme_iptal),
-    ("22", "Fatura iptal", menu_fatura_iptal),
-    ("23", "Mal kabul iptal", menu_mal_kabul_iptal),
-    ("24", "Sipariş iptal", menu_siparis_iptal),
-    ("25", "Teklif iptal", menu_teklif_iptal),
-    ("26", "Talep iptal", menu_talep_iptal),
-    (None, "Raporlar", None),
-    ("27", "Vadesi geçen faturalar (yaşlandırma)", menu_yaslandirma),
+MenuFonksiyonu = Callable[[SatinAlmaServisi], object]
+
+MENU_AGACI: list[tuple[str, str, list[tuple[str, str, MenuFonksiyonu]]]] = [
+    (
+        "1",
+        "Ana veri",
+        [
+            ("1", "Tedarikçi ekle", menu_tedarikci_ekle),
+            ("2", "Tedarikçi kartı", menu_tedarikci_karti),
+            ("3", "Tedarikçi güncelle", menu_tedarikci_guncelle),
+            ("4", "İrtibat kişisi ekle", menu_irtibat_kisisi_ekle),
+            ("5", "Tedarikçi durumu (bloke / pasif / aktif)", menu_tedarikci_durumu),
+            ("6", "Tedarikçi listesi", menu_tedarikci_listesi),
+        ],
+    ),
+    (
+        "2",
+        "Satın alma",
+        [
+            ("1", "Talep aç", menu_talep_ac),
+            ("2", "Talep onayla", menu_talep_onayla),
+            ("3", "Talep reddet", menu_talep_reddet),
+            ("4", "Teklif kaydet", menu_teklif_kaydet),
+            ("5", "Teklif reddet", menu_teklif_reddet),
+            ("6", "Sipariş aç (talepten ya da talepsiz)", menu_siparis_ac),
+            ("7", "Tekliften sipariş aç", menu_tekliften_siparis_ac),
+            ("8", "Sipariş onayla", menu_siparis_onayla),
+            ("9", "Sipariş iptal", menu_siparis_iptal),
+            ("10", "Teklif iptal", menu_teklif_iptal),
+            ("11", "Talep iptal", menu_talep_iptal),
+        ],
+    ),
+    (
+        "3",
+        "Teslimat",
+        [
+            ("1", "Mal kabul", menu_mal_kabul),
+            ("2", "Karantina kararı", menu_karantina_karari),
+            ("3", "Mal kabul iptal", menu_mal_kabul_iptal),
+        ],
+    ),
+    (
+        "4",
+        "Fatura ve ödeme",
+        [
+            ("1", "Fatura", menu_fatura),
+            ("2", "Fatura ayrıntısı / bloke nedeni", menu_fatura_ayrintisi),
+            ("3", "Faturayı serbest bırak", menu_serbest_birak),
+            ("4", "Faturayı reddet", menu_reddet),
+            ("5", "Ödeme kaydet", menu_odeme_kaydet),
+            ("6", "Ödeme iptal", menu_odeme_iptal),
+            ("7", "Fatura iptal", menu_fatura_iptal),
+        ],
+    ),
+    (
+        "6",
+        "Listeler",
+        [
+            ("1", "Bekleyen faturalar (mal bekleyen)", menu_bekleyen_faturalar),
+            ("2", "Bloke faturalar", menu_bloke_faturalar),
+            ("3", "Karantinadakiler", menu_karantinadakiler),
+            ("4", "Ödeme bekleyen faturalar", menu_odeme_bekleyen_faturalar),
+            ("5", "Vadesi geçen faturalar (yaşlandırma)", menu_yaslandirma),
+        ],
+    ),
 ]
 
 
-def menuyu_yazdir() -> None:
-    """Ana menüyü ayraç, grup başlıkları ve numaralarla ekrana yazar.
+def menuyu_yazdir(
+    baslik: str, secenekler: list[tuple[str, str]], sifir_metni: str
+) -> None:
+    """Bir menüyü ayraç, başlık ve numaralı seçeneklerle ekrana yazar.
 
-    Numarası None olan satır grup başlığıdır (seçilemez); en altta
-    " 0 - Çıkış" durur.
+    Ana menü de alt menüler de bunu kullanır; en alttaki 0 satırının
+    metnini çağıran verir ("Çıkış" ya da "Ana menüye dön").
+
+    Args:
+        baslik: Menünün adı, ör. "Satın alma".
+        secenekler: (numara, ad) çiftleri, ör. [("1", "Talep aç")].
+        sifir_metni: 0 seçeneğinin metni.
     """
     print()
     print(MENU_AYRACI)
-    for numara, baslik, _ in MENU_SECENEKLERI:
-        if numara is None:
-            print(f"— {baslik} —")
-        else:
-            print(f"{numara:>2} - {baslik}")
-    print(" 0 - Çıkış")
+    print(f"— {baslik} —")
+    for numara, ad in secenekler:
+        print(f"{numara:>2} - {ad}")
+    print(f" 0 - {sifir_metni}")
 
 
-def menu_fonksiyonu_bul(
-    secim: str,
-) -> Callable[[SatinAlmaServisi], object] | None:
-    """Seçilen numaranın menü fonksiyonunu bulur.
+def alt_menuyu_calistir(
+    servis: SatinAlmaServisi,
+    baslik: str,
+    secenekler: list[tuple[str, str, MenuFonksiyonu]],
+) -> None:
+    """Bir grubun alt menüsünü "0" seçilene kadar döndürür.
 
-    Returns:
-        Menü fonksiyonu; numara yoksa ya da grup başlığıysa None.
+    İşlem bitince aynı alt menüde kalınır. İşlemin hatası (SatinAlmaError)
+    ya da vazgeçme (Vazgecildi) burada yakalanır; "0" ana menüye döner.
     """
-    secilen = None
-    for numara, _, menu_fonksiyonu in MENU_SECENEKLERI:
-        if numara == secim:
-            secilen = menu_fonksiyonu
-    return secilen
-
-
-def menuyu_baslat() -> None:
-    """Programı açar ve ana menüyü "0" seçilene kadar döndürür.
-
-    Açılışta veri dosyası okunamazsa (DepolamaError, 10a, 10c) mesaj verip
-    durur. Menü fonksiyonlarının yakalamadığı bütün hatalar (ör. sipariş
-    zaten onaylı) tek except SatinAlmaError ile yakalanır; mesaj gösterilir
-    ve menüye dönülür (E99). Kullanıcı bir numara sorusunu boş geçerse
-    Vazgecildi burada yakalanır ve menüye dönülür (E132). Genel except
-    Exception yok. Seçenekler akış sırasıyla gruplanır (talep → ödeme →
-    listeler → iptaller); numarası None olan satır grup başlığıdır,
-    seçilemez. Her menünün üstünde ayraç çizgisi durur; önceki işlemin
-    sonucu menüden ayrı okunur (E132 bulgu 7).
-    """
-    try:
-        servis = SatinAlmaServisi(VERI_DOSYASI)
-    except DepolamaError as hata:
-        hata_yaz(hata)
-        return
+    yazdirilacaklar: list[tuple[str, str]] = []
+    for numara, ad, _ in secenekler:
+        yazdirilacaklar.append((numara, ad))
 
     while True:
-        menuyu_yazdir()
+        menuyu_yazdir(baslik, yazdirilacaklar, "Ana menüye dön")
         secim = input("Seçiminiz: ").strip()
-
         if secim == "0":
-            print("Çıkış yapılıyor...")
             return
 
-        secilen = menu_fonksiyonu_bul(secim)
+        secilen = None
+        for numara, _, menu_fonksiyonu in secenekler:
+            if numara == secim:
+                secilen = menu_fonksiyonu
         if secilen is None:
             hata_yaz("Geçersiz seçim.")
             continue
@@ -1393,4 +1560,41 @@ def menuyu_baslat() -> None:
         except SatinAlmaError as hata:
             hata_yaz(hata)
         except Vazgecildi:
-            print("Ana menüye dönülüyor.")
+            print("Menüye dönülüyor.")
+
+
+def menuyu_baslat() -> None:
+    """Programı açar ve ana menüyü "0" seçilene kadar döndürür.
+
+    Açılışta veri dosyası okunamazsa (DepolamaError, 10a, 10c) mesaj verip
+    durur. Ana menüde sadece gruplar (MENU_AGACI) durur; seçilen grubun
+    alt menüsünü alt_menuyu_calistir açar, işlem hataları ve vazgeçme
+    orada yakalanır (E99, E132). Genel except Exception yok. Her menünün
+    üstünde ayraç çizgisi durur (E132 bulgu 7). Alt menüler E164 / E174.
+    """
+    try:
+        servis = SatinAlmaServisi(VERI_DOSYASI)
+    except DepolamaError as hata:
+        hata_yaz(hata)
+        return
+
+    gruplar: list[tuple[str, str]] = []
+    for numara, baslik, _ in MENU_AGACI:
+        gruplar.append((numara, baslik))
+
+    while True:
+        menuyu_yazdir("Ana menü", gruplar, "Çıkış")
+        secim = input("Seçiminiz: ").strip()
+        if secim == "0":
+            print("Çıkış yapılıyor...")
+            return
+
+        secilen_grup = None
+        for numara, baslik, secenekler in MENU_AGACI:
+            if numara == secim:
+                secilen_grup = (baslik, secenekler)
+        if secilen_grup is None:
+            hata_yaz("Geçersiz seçim.")
+            continue
+
+        alt_menuyu_calistir(servis, secilen_grup[0], secilen_grup[1])

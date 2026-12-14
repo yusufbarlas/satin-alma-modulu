@@ -62,7 +62,7 @@ def test_gece_yarisindan_sonra_kayit_tarihi_yerel_gune_gore(servis, saat):
 def test_olusturma_zamani_utc_saklanir_kapat_ac_geri_gelir(servis, saat, veri_dosyasi):
     """E155 — oluşturma zamanı dosyaya zaman dilimli ISO metin olarak
     yazılır ve aynen geri okunur."""
-    tedarikci = servis.tedarikci_ekle("Yeni Tedarikçi")
+    tedarikci = servis.tedarikci_ekle("Yeni Tedarikçi", vkn="10000000146")
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)
 

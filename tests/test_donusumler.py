@@ -17,11 +17,31 @@ import pytest
 
 from satin_alma.ayarlar import VERI_SURUMU
 from satin_alma.hatalar import DepolamaError
+from satin_alma.modeller import TedarikciDurumu
 from satin_alma.servis import SatinAlmaServisi
 
 
+def _surum_3_hali(ham_veri: dict[str, Any]) -> dict[str, Any]:
+    """Sürüm 4 sözlüğünden sürüm 4'te eklenen alanları silip sürüm 3 yapar."""
+    ham_veri["veri_surumu"] = 3
+    for tedarikci in ham_veri["tedarikciler"]:
+        del tedarikci["vkn"]
+        del tedarikci["durum"]
+        del tedarikci["vade_gun"]
+        del tedarikci["irtibat_kisileri"]
+        del tedarikci["durum_gerekcesi"]
+        del tedarikci["durum_notu"]
+    for siparis in ham_veri["siparisler"]:
+        del siparis["vade_gun"]
+    for fatura in ham_veri["faturalar"]:
+        del fatura["tedarikci_vkn"]
+    return ham_veri
+
+
 def _surum_2_hali(ham_veri: dict[str, Any]) -> dict[str, Any]:
-    """Sürüm 3 sözlüğünden sürüm 3'te eklenen alanları silip sürüm 2 yapar."""
+    """Sürüm 4 sözlüğünü önce sürüm 3'e, sonra sürüm 3'te eklenen alanları
+    silerek sürüm 2'ye indirir."""
+    ham_veri = _surum_3_hali(ham_veri)
     ham_veri["veri_surumu"] = 2
     for liste_adi in (
         "tedarikciler",
@@ -64,15 +84,17 @@ def _surum_2_dosyasi_kur(veri_dosyasi: Path, servis_kur, sas1_faturasi_kur) -> s
     return metin
 
 
-def test_surum_2_dosyasi_surum_3e_donusturulur(tmp_path, servis_kur, sas1_faturasi_kur):
-    """E162 — sürüm 2 dosyası açılınca sürüm 3 olur; yeni alanlar None,
-    eski veri aynen (T12: dönüşüm ekler, uydurmaz)."""
+def test_surum_2_dosyasi_son_surume_donusturulur(
+    tmp_path, servis_kur, sas1_faturasi_kur
+):
+    """E162 — sürüm 2 dosyası açılınca son sürüme gelir; sürüm 3 alanları
+    None, eski veri aynen (T12: dönüşüm ekler, uydurmaz)."""
     veri_dosyasi = tmp_path / "veri.json"
     _surum_2_dosyasi_kur(veri_dosyasi, servis_kur, sas1_faturasi_kur)
 
     servis = SatinAlmaServisi(veri_dosyasi)
 
-    assert servis.veri_surumu == 3
+    assert servis.veri_surumu == VERI_SURUMU
     fatura = servis.fatura_bul("FTR-0001")
     assert fatura.belge_tarihi is None
     assert fatura.vade_gun is None
@@ -85,6 +107,29 @@ def test_surum_2_dosyasi_surum_3e_donusturulur(tmp_path, servis_kur, sas1_fatura
     assert servis.siparis_bul("SAS-0001").siparis_kalemleri[0].miktar == Decimal("10")
 
 
+def test_surum_3_dosyasi_surum_4e_donusturulur(tmp_path, servis_kur, sas1_faturasi_kur):
+    """E173 — sürüm 3 dosyası açılınca sürüm 4 olur: kartta VKN ve vade
+    None, durum AKTIF, irtibat listesi boş; siparişte vade, faturada VKN
+    beyanı None. Eski veri aynen kalır."""
+    veri_dosyasi = tmp_path / "veri.json"
+    servis = servis_kur(veri_dosyasi)
+    sas1_faturasi_kur(servis, date(2026, 11, 2))
+    ham_veri = json.loads(veri_dosyasi.read_text(encoding="utf-8"))
+    veri_dosyasi.write_text(json.dumps(_surum_3_hali(ham_veri)), encoding="utf-8")
+
+    servis = SatinAlmaServisi(veri_dosyasi)
+
+    assert servis.veri_surumu == 4
+    tedarikci = servis.tedarikciler["TED-0001"]
+    assert tedarikci.vkn is None
+    assert tedarikci.vade_gun is None
+    assert tedarikci.durum == TedarikciDurumu.AKTIF
+    assert tedarikci.irtibat_kisileri == []
+    assert servis.siparis_bul("SAS-0001").vade_gun is None
+    assert servis.fatura_bul("FTR-0001").tedarikci_vkn is None
+    assert servis.fatura_bul("FTR-0001").kayit_tarihi == date(2026, 11, 2)
+
+
 def test_donusumden_once_yedek_alinir(tmp_path, servis_kur, sas1_faturasi_kur):
     """E162, E167 — dönüşümden önce eski dosyanın birebir yedeği alınır;
     sonraki kayıtlar yedeği değiştirmez."""
@@ -92,7 +137,7 @@ def test_donusumden_once_yedek_alinir(tmp_path, servis_kur, sas1_faturasi_kur):
     eski_metin = _surum_2_dosyasi_kur(veri_dosyasi, servis_kur, sas1_faturasi_kur)
 
     servis = SatinAlmaServisi(veri_dosyasi)
-    servis.tedarikci_ekle("Yeni Tedarikçi")
+    servis.tedarikci_ekle("Yeni Tedarikçi", vkn="10000000146")
 
     yedek = tmp_path / "veri.json.surum2.bak"
     assert yedek.read_text(encoding="utf-8") == eski_metin
@@ -124,7 +169,7 @@ def test_surum_1_dosyasi_zincirle_son_surume_donusturulur(tmp_path, servis_kur):
     Ortak test verisi kurulur, dosya elle sürüm 1 hâline getirilir (v1a'nın
     yazdığı şekil): talep, teklif, ödeme listeleri ve sayaçları ile sipariş
     kalemlerinin dört bağ alanı silinir. Servis açılınca DONUSUMLER zinciri
-    çalışır (1→2→3): son sürüm, yeni listeler boş, eski belgeler aynen,
+    çalışır (1→2→3→4): son sürüm, yeni listeler boş, eski belgeler aynen,
     sonradan eklenen alanlar None, sayaçlar devam (zincir testi, T13).
     """
     veri_dosyasi = tmp_path / "veri.json"
@@ -175,6 +220,7 @@ def test_surum_1_dosyasi_zincirle_son_surume_donusturulur(tmp_path, servis_kur):
 
     assert yeni_servis.veri_surumu == VERI_SURUMU
     assert yeni_servis.siparis_bul("SAS-0001").olusturma_zamani is None
+    assert yeni_servis.tedarikciler["TED-0001"].durum == TedarikciDurumu.AKTIF
     assert yeni_servis.teklifler == {}
     assert yeni_servis.odemeler == {}
     assert len(yeni_servis.siparisler) == 6
