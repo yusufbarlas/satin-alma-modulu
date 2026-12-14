@@ -29,9 +29,11 @@ from satin_alma.modeller import (
     MalKabul,
     MalKabulDagitimi,
     MalKabulKalemi,
+    Malzeme,
     NedenliMiktar,
     Odeme,
     OdemeKalemi,
+    OzelTolerans,
     Siparis,
     SiparisDurumu,
     SiparisKalemi,
@@ -198,6 +200,32 @@ def _tedarikci_cevir(sozluk: dict[str, Any]) -> Tedarikci:
         ],
         durum_gerekcesi=sozluk["durum_gerekcesi"],
         durum_notu=sozluk["durum_notu"],
+        ozel_tolerans=_ozel_tolerans_cevir(sozluk["ozel_tolerans"]),
+    )
+
+
+def _ozel_tolerans_cevir(sozluk: dict[str, Any]) -> OzelTolerans:
+    """Kartın özel toleransını çevirir; None olan alan kategoriye bırakılır."""
+    cevrilmis: dict[str, Any] = {}
+    for alan, deger in sozluk.items():
+        cevrilmis[alan] = _decimal_ya_da_none(deger)
+    return OzelTolerans(**cevrilmis)
+
+
+def _malzeme_cevir(sozluk: dict[str, Any]) -> Malzeme:
+    """Malzeme sözlüğünü dönüşümleri ve özel toleransıyla nesneye çevirir."""
+    return Malzeme(
+        malzeme_kodu=sozluk["malzeme_kodu"],
+        malzeme_adi=sozluk["malzeme_adi"],
+        temel_birim=sozluk["temel_birim"],
+        kategori=Kategori(sozluk["kategori"]),
+        olusturma_zamani=_zaman_ya_da_none(sozluk["olusturma_zamani"]),
+        miktar_tavani=_decimal_ya_da_none(sozluk["miktar_tavani"]),
+        birim_donusumleri={
+            birim: Decimal(katsayi)
+            for birim, katsayi in sozluk["birim_donusumleri"].items()
+        },
+        ozel_tolerans=_ozel_tolerans_cevir(sozluk["ozel_tolerans"]),
     )
 
 
@@ -226,6 +254,8 @@ def _siparis_kalemi_cevir(sozluk: dict[str, Any]) -> SiparisKalemi:
         talep_kalem_no=sozluk["talep_kalem_no"],
         teklif_no=sozluk["teklif_no"],
         teklif_kalem_no=sozluk["teklif_kalem_no"],
+        malzeme_kodu=sozluk["malzeme_kodu"],
+        donusum_katsayisi=_decimal_ya_da_none(sozluk["donusum_katsayisi"]),
     )
 
 
@@ -299,6 +329,7 @@ def _fatura_kalemi_cevir(sozluk: dict[str, Any]) -> FaturaKalemi:
         ],
         iskonto_turu=IskontoTuru(sozluk["iskonto_turu"]),
         iskonto_degeri=Decimal(sozluk["iskonto_degeri"]),
+        faturadaki_malzeme_kodu=sozluk["faturadaki_malzeme_kodu"],
     )
 
 
@@ -349,6 +380,8 @@ def _talep_kalemi_cevir(sozluk: dict[str, Any]) -> TalepKalemi:
         kategori=Kategori(sozluk["kategori"]),
         tahmini_birim_fiyat=_decimal_ya_da_none(sozluk["tahmini_birim_fiyat"]),
         istenen_teslim_tarihi=_tarih_ya_da_none(sozluk["istenen_teslim_tarihi"]),
+        malzeme_kodu=sozluk["malzeme_kodu"],
+        donusum_katsayisi=_decimal_ya_da_none(sozluk["donusum_katsayisi"]),
     )
 
 
@@ -383,6 +416,8 @@ def _teklif_kalemi_cevir(sozluk: dict[str, Any]) -> TeklifKalemi:
         iskonto_degeri=Decimal(sozluk["iskonto_degeri"]),
         talep_no=sozluk["talep_no"],
         talep_kalem_no=sozluk["talep_kalem_no"],
+        malzeme_kodu=sozluk["malzeme_kodu"],
+        donusum_katsayisi=_decimal_ya_da_none(sozluk["donusum_katsayisi"]),
     )
 
 
@@ -469,6 +504,7 @@ def nesneye_cevir(ham_veri: dict[str, Any]) -> dict[str, Any]:
         "talepler": [_talep_cevir(s) for s in ham_veri["talepler"]],
         "teklifler": [_teklif_cevir(s) for s in ham_veri["teklifler"]],
         "odemeler": [_odeme_cevir(s) for s in ham_veri["odemeler"]],
+        "malzemeler": [_malzeme_cevir(s) for s in ham_veri["malzemeler"]],
     }
 
 
@@ -480,10 +516,10 @@ def bos_veri_olustur() -> dict[str, Any]:
     "-0001" olur.
 
     Returns:
-        10 anahtarlı sözlük: veri_surumu, sayaclar (TED, SAS, MKB, FTR,
-        TLP, TKL, ODM = 0) ve sekiz boş liste (tedarikciler, siparisler,
-        mal_kabuller, faturalar, karantina_kararlari, talepler, teklifler,
-        odemeler).
+        11 anahtarlı sözlük: veri_surumu, sayaclar (TED, SAS, MKB, FTR,
+        TLP, TKL, ODM, MLZ = 0) ve dokuz boş liste (tedarikciler,
+        siparisler, mal_kabuller, faturalar, karantina_kararlari, talepler,
+        teklifler, odemeler, malzemeler).
     """
     return {
         "veri_surumu": VERI_SURUMU,
@@ -495,6 +531,7 @@ def bos_veri_olustur() -> dict[str, Any]:
             "TLP": 0,
             "TKL": 0,
             "ODM": 0,
+            "MLZ": 0,
         },
         "tedarikciler": [],
         "siparisler": [],
@@ -504,6 +541,7 @@ def bos_veri_olustur() -> dict[str, Any]:
         "talepler": [],
         "teklifler": [],
         "odemeler": [],
+        "malzemeler": [],
     }
 
 
@@ -610,12 +648,50 @@ def surum_3ten_4e(ham_veri: dict[str, Any]) -> dict[str, Any]:
     return ham_veri
 
 
+def surum_4ten_5e(ham_veri: dict[str, Any]) -> dict[str, Any]:
+    """Sürüm 4 veri dosyasını sürüm 5 şekline getirir (v2b Malzeme, E158).
+
+    Sadece ekler, uydurmaz (T12): MLZ sayacı 0 ve boş malzeme listesi;
+    tedarikçiye boş özel tolerans; talep, teklif ve sipariş kalemine
+    malzeme_kodu ve donusum_katsayisi None (eski kalemden kart açılmaz,
+    "Defter" / "defter" tahmin edilemez); fatura kalemine
+    faturadaki_malzeme_kodu None (kontrol edilmedi). Dosyaya yazmaz.
+
+    Args:
+        ham_veri: json.load'un döndürdüğü sürüm 4 sözlüğü.
+
+    Returns:
+        Aynı sözlük, sürüm 5 şeklinde.
+    """
+    ham_veri["veri_surumu"] = 5
+    ham_veri["sayaclar"]["MLZ"] = 0
+    ham_veri["malzemeler"] = []
+    bos_tolerans = asdict(OzelTolerans())
+    for tedarikci in ham_veri["tedarikciler"]:
+        tedarikci["ozel_tolerans"] = dict(bos_tolerans)
+    kalem_listeleri = (
+        ("talepler", "talep_kalemleri"),
+        ("teklifler", "teklif_kalemleri"),
+        ("siparisler", "siparis_kalemleri"),
+    )
+    for belge_listesi, kalem_listesi in kalem_listeleri:
+        for belge in ham_veri[belge_listesi]:
+            for kalem in belge[kalem_listesi]:
+                kalem["malzeme_kodu"] = None
+                kalem["donusum_katsayisi"] = None
+    for fatura in ham_veri["faturalar"]:
+        for kalem in fatura["fatura_kalemleri"]:
+            kalem["faturadaki_malzeme_kodu"] = None
+    return ham_veri
+
+
 # Sürüm → o sürümden bir sonrakine dönüştüren fonksiyon (E162). Biçimi
 # değiştiren her paket buraya bir satır ve bir fonksiyon ekler.
 DONUSUMLER: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     1: surum_1den_2ye,
     2: surum_2den_3e,
     3: surum_3ten_4e,
+    4: surum_4ten_5e,
 }
 
 

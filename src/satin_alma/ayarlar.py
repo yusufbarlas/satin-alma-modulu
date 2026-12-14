@@ -86,7 +86,7 @@ AZAMI_VADE_GUN = 365
 # Yaşlandırma dilimlerinin üst sınırları (gün): 1-30, 31-60, 61-90, 90+
 # (E167).
 YASLANDIRMA_DILIMLERI = (30, 60, 90)
-VERI_SURUMU = 4
+VERI_SURUMU = 5
 # Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
 # terminalin bulunduğu klasördeki varsayılan ad kullanılır.
 VERI_DOSYASI = Path(os.environ.get("SATIN_ALMA_VERI", "veri.json"))
@@ -103,6 +103,7 @@ ONEKLER = {
     "talep": "TLP",
     "teklif": "TKL",
     "odeme": "ODM",
+    "malzeme": "MLZ",
 }
 
 ISKONTO_TURLERI = tuple(IskontoTuru)

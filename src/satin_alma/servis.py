@@ -56,6 +56,7 @@ from satin_alma.modeller import (
     MalKabul,
     MalKabulDagitimi,
     MalKabulKalemi,
+    Malzeme,
     NedenliMiktar,
     Odeme,
     OdemeKalemi,
@@ -194,6 +195,7 @@ BELGE_TURLERI = (
     ("mal_kabuller", "Mal kabul"),
     ("faturalar", "Fatura"),
     ("odemeler", "Ödeme"),
+    ("malzemeler", "Malzeme"),
 )
 
 
@@ -338,6 +340,10 @@ class SatinAlmaServisi:
         for odeme in veri["odemeler"]:
             self.odemeler[odeme.odeme_no] = odeme
 
+        self.malzemeler: dict[str, Malzeme] = {}
+        for malzeme in veri["malzemeler"]:
+            self.malzemeler[malzeme.malzeme_kodu] = malzeme
+
         self._son_ozet = self._durum_ozeti()
 
     def _kaydet(self, simdi: datetime) -> None:
@@ -367,6 +373,7 @@ class SatinAlmaServisi:
             "talepler": list(self.talepler.values()),
             "teklifler": list(self.teklifler.values()),
             "odemeler": list(self.odemeler.values()),
+            "malzemeler": list(self.malzemeler.values()),
         }
         try:
             kaydet(veri, self.dosya_yolu)
