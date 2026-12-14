@@ -122,6 +122,7 @@ def test_kart_vadesi_sinirlarda_kabul_edilir(servis, vade_gun):
         ("ABC Kırtasiye", 1),
         ("abc kırtasiye.", 1),  # harf ve noktalama farkı
         ("ABC-Kırtasiye", 1),
+        ("ABC KIRTASİYE", 1),  # Türkçe büyük I ve İ
         ("ABC Kırtasiye Şube", 0),
     ],
 )
