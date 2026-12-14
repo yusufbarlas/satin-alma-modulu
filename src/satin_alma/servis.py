@@ -2684,6 +2684,8 @@ class SatinAlmaServisi:
                 negatif ya da fiyat ≤ 0 ise (5g), iskonto geçersizse (13a),
                 aynı kalem iki kez girildiyse (5i), hiç kalem kalmadıysa (5h).
             IslemYapilamazError: Kalem siparişte yoksa (5e).
+            KayitBulunamadiError: Faturadaki malzeme kodu kayıtlı değilse
+                (5o).
         """
         siparis_kalemleri = {}
         for siparis_kalemi in siparis.siparis_kalemleri:
@@ -2718,6 +2720,7 @@ class SatinAlmaServisi:
                         kalem.get("iskonto_turu", IskontoTuru.ORAN)
                     ),
                     iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
+                    faturadaki_malzeme_kodu=self._faturadaki_malzeme(kalem),
                 )
             )
             kalem_no += KALEM_NO_ARTISI
@@ -2728,6 +2731,22 @@ class SatinAlmaServisi:
                 kod="5h",
             )
         return fatura_kalemleri
+
+    def _faturadaki_malzeme(self, kalem: KalemGirdisi) -> str | None:
+        """Faturada yazan malzeme kodunu (beyan) temizler ve kontrol eder.
+
+        Boş ya da verilmemişse None: kontrol edilmedi, MalzemeKurali
+        atlanır. Siparişle karşılaştırma eşleştirmede yapılır; fark hata
+        değil bulgudur (MALZEME_FARKLI → BLOKE).
+
+        Raises:
+            KayitBulunamadiError: Kod kayıtlı değilse (5o).
+        """
+        beyan = kalem.get("faturadaki_malzeme_kodu")
+        if beyan is None or not str(beyan).strip():
+            return None
+        malzeme = self._kayit_bul(self.malzemeler, str(beyan).strip().upper(), kod="5o")
+        return malzeme.malzeme_kodu
 
     def _fatura_kalemini_dogrula(
         self,
@@ -2791,7 +2810,9 @@ class SatinAlmaServisi:
                 karşılaştırılır (14a).
             kalemler: Sözlük listesi. Her sözlükte "siparis_kalem_no" (int),
                 "miktar" ve "birim_fiyat" (Decimal); isteğe bağlı
-                "iskonto_turu" ve "iskonto_degeri".
+                "iskonto_turu", "iskonto_degeri" ve
+                "faturadaki_malzeme_kodu" (beyan; siparişinkinden farklıysa
+                MALZEME_FARKLI → BLOKE, kayıtlı değilse 5o).
             belge_tarihi: Faturanın üstündeki tarih; zorunlu, vadenin baz
                 tarihi (E156).
             vade_gun: Ödeme vadesi (gün); verilmezse siparişin vadesi,
@@ -2805,7 +2826,8 @@ class SatinAlmaServisi:
             Oluşturulan Fatura.
 
         Raises:
-            KayitBulunamadiError: Sipariş yoksa (5a).
+            KayitBulunamadiError: Sipariş yoksa (5a), faturadaki malzeme
+                kodu kayıtlı değilse (5o).
             IslemYapilamazError: Sipariş onaylı değilse ya da iptal
                 edilmişse (5b), siparişin aktif faturası zaten varsa (5c),
                 kalem siparişte yoksa (5e), aynı tedarikçinin aynı numaralı

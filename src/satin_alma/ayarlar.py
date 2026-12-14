@@ -34,6 +34,10 @@ class BulguNedeni(EtiketliEnum):
     MIKTAR_FAZLA = "MIKTAR_FAZLA", "Faturalanan miktar kabul edilenden fazla"
     FIYAT_YUKSEK = "FIYAT_YUKSEK", "Fatura fiyatı üst toleransın üstünde"
     FIYAT_DUSUK = "FIYAT_DUSUK", "Fatura fiyatı alt toleransın altında"
+    MALZEME_FARKLI = (
+        "MALZEME_FARKLI",
+        "Faturadaki malzeme siparişteki malzemeden farklı",
+    )
 
 
 class Kategori(EtiketliEnum):

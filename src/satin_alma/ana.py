@@ -748,6 +748,29 @@ def menu_mal_kabul(servis: SatinAlmaServisi) -> None:
         print(f"Bekleyen fatura eşleşti: {fatura_no} · {fatura.durum}")
 
 
+def faturadaki_malzeme_sor(servis: SatinAlmaServisi) -> str | None:
+    """Faturada yazan malzemenin kodunu sorar; kayıtlı değilse hemen tekrar sorar.
+
+    Boş Enter = kontrol etme (None); eşleştirme MalzemeKurali'nı atlar.
+    Kod yazıldığı an kontrol edilir; 5o bütün fatura girildikten sonra
+    çıkmaz (açık soru 60 madde 5'teki sorunun kalıbı).
+
+    Args:
+        servis: Açık SatinAlmaServisi nesnesi.
+
+    Returns:
+        Büyük harfli malzeme kodu ya da None.
+    """
+    while True:
+        kod = bos_ise_none(input("  Faturadaki malzeme kodu (Enter = kontrol etme): "))
+        if kod is None:
+            return None
+        try:
+            return servis.malzeme_bul(kod.strip().upper()).malzeme_kodu
+        except KayitBulunamadiError as hata:
+            hata_yaz(hata)
+
+
 def menu_fatura(servis: SatinAlmaServisi) -> None:
     """Sipariş satırlarını gösterir, fatura miktar ve fiyatlarını alıp kaydettirir.
 
@@ -778,6 +801,7 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
         for siparis_kalemi in siparis.siparis_kalemleri:
             print(
                 f"Kalem {siparis_kalemi.kalem_no} · "
+                f"{siparis_kalemi.malzeme_kodu or '—'} "
                 f"{siparis_kalemi.malzeme_adi} (sipariş "
                 f"{siparis_kalemi.miktar} {siparis_kalemi.birim} × "
                 f"{siparis_kalemi.birim_fiyat})"
@@ -790,6 +814,9 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
                 "miktar": miktar,
                 "birim_fiyat": tutar_sor("  Faturadaki birim fiyat: "),
             }
+            faturadaki_malzeme = faturadaki_malzeme_sor(servis)
+            if faturadaki_malzeme is not None:
+                kalem["faturadaki_malzeme_kodu"] = faturadaki_malzeme
             iskonto_turu = input("  İskonto türü (ORAN / TUTAR, yoksa boş): ")
             if iskonto_turu.strip():
                 kalem["iskonto_turu"] = iskonto_turu.strip().upper()

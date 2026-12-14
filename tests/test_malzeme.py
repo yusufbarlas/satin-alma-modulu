@@ -1,9 +1,10 @@
 """Malzeme kartı testleri (v2b Malzeme, E158).
 
-Kart açma ve doğrulama (30a-30f), arama (31a), benzer ad ve güncelleme
-ve kalemde malzeme kodu + birim dönüşümü (2i-2l) burada; tolerans çözümü
-ve MalzemeKurali sonraki adımlarda bu dosyaya eklenir. Başlangıç verisinde
-MLZ-0001 … MLZ-0009 vardır (conftest); yeni kart MLZ-0010'dan başlar.
+Kart açma ve doğrulama (30a-30f), arama (31a), benzer ad ve güncelleme;
+kalemde malzeme kodu + birim dönüşümü (2i-2l) ve MalzemeKurali (5o,
+MALZEME_FARKLI) burada; tolerans çözümü son adımda bu dosyaya eklenir.
+Başlangıç verisinde MLZ-0001 … MLZ-0009 vardır (conftest); yeni kart
+MLZ-0010'dan başlar.
 """
 
 from datetime import date
@@ -11,13 +12,13 @@ from decimal import Decimal
 
 import pytest
 
-from satin_alma.ayarlar import Kategori
+from satin_alma.ayarlar import BulguNedeni, Kategori
 from satin_alma.hatalar import (
     GecersizGirisError,
     IslemYapilamazError,
     KayitBulunamadiError,
 )
-from satin_alma.modeller import OzelTolerans
+from satin_alma.modeller import FaturaDurumu, OzelTolerans
 
 TARIH = date(2026, 11, 2)
 
@@ -308,3 +309,69 @@ def test_talebe_bagli_kalemde_malzeme_kodu_verilemez(servis):
             tarih=TARIH,
         )
     assert hata_bilgisi.value.kod == "20h"
+
+
+# --- MalzemeKurali: faturadaki malzeme beyanı (E29) --------------------------
+
+
+def _sas1_faturasi(servis, faturadaki_kodlar):
+    """SAS-0001 (10: MLZ-0001 A4 kağıt, 20: MLZ-0002 Toner) için tam mal kabul
+    ve A1 fiyatlı fatura; faturadaki malzeme kodları kalem kalem verilir."""
+    servis.mal_kabul_kaydet(
+        "SAS-0001",
+        [
+            {"siparis_kalem_no": 10, "gelen_miktar": Decimal("10")},
+            {"siparis_kalem_no": 20, "gelen_miktar": Decimal("4")},
+        ],
+        tarih=TARIH,
+    )
+    kalemler = [
+        {
+            "siparis_kalem_no": 10,
+            "miktar": Decimal("10"),
+            "birim_fiyat": Decimal("100"),
+        },
+        {"siparis_kalem_no": 20, "miktar": Decimal("4"), "birim_fiyat": Decimal("250")},
+    ]
+    for kalem, kod in zip(kalemler, faturadaki_kodlar, strict=True):
+        if kod is not None:
+            kalem["faturadaki_malzeme_kodu"] = kod
+    return servis.fatura_kaydet(
+        "SAS-0001", "F-1001", kalemler, tarih=TARIH, belge_tarihi=TARIH
+    )
+
+
+def test_faturadaki_malzeme_ayniysa_fatura_onaylanir(servis):
+    fatura = _sas1_faturasi(servis, [" mlz-0001 ", "MLZ-0002"])
+    assert fatura.durum == FaturaDurumu.ONAYLANDI
+    assert fatura.fatura_kalemleri[0].faturadaki_malzeme_kodu == "MLZ-0001"
+
+
+def test_faturadaki_malzeme_farkliysa_fatura_bloke(servis):
+    """A4 yerine Toner faturalanmış: fiyat tutsa da BLOKE (MALZEME_FARKLI)."""
+    fatura = _sas1_faturasi(servis, ["MLZ-0002", None])
+
+    assert fatura.durum == FaturaDurumu.BLOKE
+    assert fatura.bloke_neden_kodlari == [BulguNedeni.MALZEME_FARKLI]
+    bulgu = servis.fatura_ayrintisini_hesapla(fatura.fatura_no).bulgular()[0]
+    assert (bulgu.beklenen, bulgu.gerceklesen) == ("MLZ-0001", "MLZ-0002")
+
+
+def test_faturadaki_malzeme_bossa_kontrol_edilmez(servis):
+    fatura = _sas1_faturasi(servis, [None, None])
+    assert fatura.durum == FaturaDurumu.ONAYLANDI
+    assert fatura.fatura_kalemleri[0].faturadaki_malzeme_kodu is None
+
+
+def test_faturadaki_malzeme_kayitli_degilse_5o_fatura_yok(servis):
+    with pytest.raises(KayitBulunamadiError) as hata_bilgisi:
+        _sas1_faturasi(servis, ["MLZ-9999", None])
+    assert hata_bilgisi.value.kod == "5o"
+    assert servis.faturalar == {}
+
+
+def test_eski_siparis_kaleminde_kod_yoksa_kural_atlanir(servis):
+    """Sürüm 5 öncesi kalem (malzeme_kodu None): karşılaştırılacak kod yok."""
+    servis.siparis_bul("SAS-0001").siparis_kalemleri[0].malzeme_kodu = None
+    fatura = _sas1_faturasi(servis, ["MLZ-0002", None])
+    assert fatura.durum == FaturaDurumu.ONAYLANDI
