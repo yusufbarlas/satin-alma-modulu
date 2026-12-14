@@ -38,6 +38,11 @@ def menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler):
         (ekran çıktısı, dosyadan yeniden açılmış SatinAlmaServisi) ikilisi.
     """
     veri_dosyasi = tmp_path / "veri.json"
+    # Malzeme kartları menüden önce açılır (v2b Malzeme): MLZ-0001 Defter,
+    # MLZ-0002 Kalem, MLZ-0003 A4; hepsi adet, SARF.
+    hazirlik = SatinAlmaServisi(veri_dosyasi)
+    for malzeme_adi in ("Defter", "Kalem", "A4"):
+        hazirlik.malzeme_ekle(malzeme_adi, "adet", "SARF")
     monkeypatch.setattr(ana, "VERI_DOSYASI", veri_dosyasi)
     kalan_girdiler = list(girdiler)
 
@@ -69,10 +74,9 @@ TALEP = [
     "2",
     "1",
     "Muhasebe",
-    "Defter",
+    "MLZ-0001",
+    "",
     "10",
-    "adet",
-    "SARF",
     "12,5",
     "",
     "",
@@ -174,12 +178,10 @@ def test_menu_siparis_talepten_ve_ek_kalem(tmp_path, monkeypatch, capsys):
             "12",
             "ORAN",
             "5",
-            "Kalem",
-            "3",
-            "adet",
-            "2",
-            "SARF",
+            "MLZ-0002",
             "",
+            "3",
+            "2",
             "",
             "",
             "0",
@@ -205,18 +207,16 @@ def test_menu_hata_yollari(tmp_path, monkeypatch, capsys):
             "2",
             "1",
             " ",
-            "Defter",
+            "MLZ-0001",
+            "",
             "10",
-            "adet",
-            "SARF",
             "",
             "",
             "",
             "Muhasebe",
-            "Defter",
+            "MLZ-0001",
+            "",
             "10",
-            "adet",
-            "SARF",
             "",
             "",
             "",
@@ -263,7 +263,7 @@ def test_menu_odeme_hatalari_ve_iptaller(tmp_path, monkeypatch, capsys):
     girdiler = (
         TED
         + TED2
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
         + ["2", "8", "SAS-0001", "0"]
         + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
         + ["4", "1", "SAS-0001", "F-1", "", "01.11.2026", "", "10", "100", "", "0"]
@@ -351,11 +351,10 @@ def test_menu_teklif_iptal_ve_talep_iptal_ve_hatalar(tmp_path, monkeypatch, caps
             "",
             "",
             "",
-            "Kalem",
+            "MLZ-0002",
+            "",
             "3",
-            "adet",
             "2",
-            "SARF",
             "TUTAR",
             "1",
             "",
@@ -414,7 +413,7 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
     """
     girdiler = (
         TED
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
         + ["2", "8", "SAS-0001", "0"]
         + [
             "4",
@@ -449,7 +448,7 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
 
 # Talepsiz sipariş → onay → tam mal kabul → fatura (FTR-0001, 1000, ONAYLANDI)
 FATURALI_SIPARIS = (
-    ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+    ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
     + ["2", "8", "SAS-0001", "0"]
     + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
     + ["4", "1", "SAS-0001", "F-1001", "", "01.11.2026", "", "10", "100", "", "0"]
@@ -504,11 +503,10 @@ def test_menu_hata_oneki_ve_tutar_bicimi(tmp_path, monkeypatch, capsys):
             "2",
             "1",
             "Muhasebe",
-            "Defter",
+            "MLZ-0001",
+            "",
             "120.00",
             "10",
-            "adet",
-            "SARF",
             "",
             "",
             "",
@@ -554,7 +552,7 @@ def test_menu_gecersiz_tarih_tekrar_sorar(tmp_path, monkeypatch, capsys):
     sordurur; fatura tarihi boş geçilemez (varsayılanı yok, E156)."""
     girdiler = (
         TED
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
         + ["2", "8", "SAS-0001", "0"]
         + [
             "4",
@@ -623,7 +621,7 @@ def test_menu_ana_veri_karti_guncelle_irtibat_durum(tmp_path, monkeypatch, capsy
         # 1-5 durum: Bloke (1), gerekçe Kalite sorunu (1), not yok
         + ["1", "5", "TED-0001", "1", "1", "", "0"]
         # 2-6 sipariş: bloke tedarikçi → 2h, alt menüde hata
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", ""]
         + ["0"]
         # 1-2 kart, 1-6 liste
         + ["1", "2", "TED-0001", "6", "0"]

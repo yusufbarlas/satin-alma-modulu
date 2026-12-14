@@ -18,16 +18,12 @@ from satin_alma.servis import SatinAlmaServisi, yaslandirma_dilimi
 from satin_alma.tarihler import tarihe_cevir, tarihi_yaz
 
 TALEP_KALEMI = {
-    "malzeme_adi": "Defter",
+    "malzeme_kodu": "MLZ-0007",
     "miktar": Decimal("10"),
-    "birim": "adet",
-    "kategori": "SARF",
 }
 TEKLIF_KALEMI = {
-    "malzeme_adi": "Defter",
+    "malzeme_kodu": "MLZ-0007",
     "miktar": Decimal("10"),
-    "birim": "adet",
-    "kategori": "SARF",
     "birim_fiyat": Decimal("12"),
 }
 SAS1_FATURA_KALEMI = {

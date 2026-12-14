@@ -26,11 +26,9 @@ from satin_alma.vergi_no import vergi_no_dogrula
 
 # Testlerin ortak verisi: tek kalemli talepsiz sipariş kalemi ve sabit gün
 KALEM = {
-    "malzeme_adi": "A4 kağıt",
+    "malzeme_kodu": "MLZ-0001",
     "miktar": Decimal("1"),
-    "birim": "adet",
     "birim_fiyat": Decimal("100"),
-    "kategori": "SARF",
 }
 TEST_TARIHI = date(2026, 11, 2)
 

@@ -309,47 +309,28 @@ def test_yanlis_urun_gelenden_fazlaysa_mal_kabul_olusmaz(servis):
     assert servis.sayaclar["MKB"] == 0
 
 
-def test_gecersiz_kategoriyle_siparis_olusmaz(servis):
-    """E9 — geçersiz kategori: HAMMADDE yok, sipariş oluşmaz (2f, E62, E64)."""
-    test_tarihi = date(2026, 11, 2)
+@pytest.mark.parametrize(
+    "elle_alan",
+    [
+        {"kategori": "HAMMADDE"},
+        {"malzeme_adi": "Çelik sac"},
+        {"miktar_tavani": Decimal("-5")},
+    ],
+)
+def test_kalemde_karttan_gelen_alan_elle_verilirse_siparis_olusmaz(servis, elle_alan):
+    """E9, E10 → v2b Malzeme: ad, kategori ve miktar tavanı karttan gelir;
+    elle verilirse 2l, sipariş oluşmaz (E48, E158)."""
+    kalem = {
+        "malzeme_kodu": "MLZ-0001",
+        "miktar": Decimal("10"),
+        "birim_fiyat": Decimal("100"),
+    }
+    kalem.update(elle_alan)
 
-    with pytest.raises(GecersizGirisError):
-        servis.siparis_ac(
-            "TED-0001",
-            [
-                {
-                    "malzeme_adi": "Çelik sac",
-                    "miktar": Decimal("10"),
-                    "birim": "adet",
-                    "birim_fiyat": Decimal("100"),
-                    "kategori": "HAMMADDE",
-                },
-            ],
-            tarih=test_tarihi,
-        )
-    assert len(servis.siparisler) == 5
-    assert servis.sayaclar["SAS"] == 5
+    with pytest.raises(GecersizGirisError) as hata_bilgisi:
+        servis.siparis_ac("TED-0001", [kalem], tarih=date(2026, 11, 2))
 
-
-def test_negatif_miktar_tavaniyla_siparis_olusmaz(servis):
-    """E10 — negatif miktar tavanı: sipariş oluşmaz (2g, E64, E77)."""
-    test_tarihi = date(2026, 11, 2)
-
-    with pytest.raises(GecersizGirisError):
-        servis.siparis_ac(
-            "TED-0001",
-            [
-                {
-                    "malzeme_adi": "A4 kağıt",
-                    "miktar": Decimal("10"),
-                    "birim": "adet",
-                    "birim_fiyat": Decimal("100"),
-                    "kategori": "SARF",
-                    "miktar_tavani": Decimal("-5"),
-                },
-            ],
-            tarih=test_tarihi,
-        )
+    assert hata_bilgisi.value.kod == "2l"
     assert len(servis.siparisler) == 5
     assert servis.sayaclar["SAS"] == 5
 
@@ -518,11 +499,10 @@ def test_birim_bosluklu_yazilsa_da_adet_kurali_calisir(servis):
         "TED-0001",
         [
             {
-                "malzeme_adi": "Zımba",
+                "malzeme_kodu": "MLZ-0009",
                 "miktar": Decimal("15"),
                 "birim": "Adet ",
                 "birim_fiyat": Decimal("10"),
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,
@@ -595,11 +575,9 @@ def test_miktar_ve_fiyat_decimal_olmalidir(servis):
             "TED-0001",
             [
                 {
-                    "malzeme_adi": "A4 kağıt",
+                    "malzeme_kodu": "MLZ-0001",
                     "miktar": 10,
-                    "birim": "adet",
                     "birim_fiyat": Decimal("100"),
-                    "kategori": "SARF",
                 },
             ],
             tarih=test_tarihi,

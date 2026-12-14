@@ -522,43 +522,32 @@ def menu_tedarikci_durumu(servis: SatinAlmaServisi) -> None:
             hata_yaz(hata)
 
 
-def siparis_kalemlerini_sor(
-    tavan_sor: bool = True,
-) -> list[KalemGirdisi]:
-    """Talepsiz kalemleri malzeme adı boş bırakılana kadar sorar.
+def siparis_kalemlerini_sor() -> list[KalemGirdisi]:
+    """Talepsiz kalemleri malzeme kodu boş bırakılana kadar sorar.
 
-    İskonto ve miktar tavanı isteğe bağlıdır; boş bırakılan alan sözlüğe
-    konmaz, servis varsayılanı kullanır. Teklifte de kullanılır; teklif
-    kaleminde miktar tavanı olmadığı için orada sorulmaz.
-
-    Args:
-        tavan_sor: False ise miktar tavanı sorulmaz (teklif).
+    Ad, kategori ve miktar tavanı sorulmaz: servis malzeme kartından
+    kopyalar (E48, E158). Birim boş bırakılırsa temel birim; iskonto
+    isteğe bağlıdır. Boş bırakılan alan sözlüğe konmaz. Sipariş ve teklif
+    ortak kullanır.
 
     Returns:
         Kalem sözlüklerinin listesi (siparis_ac / teklif_kaydet biçimi).
     """
     kalemler: list[KalemGirdisi] = []
     while True:
-        malzeme_adi = input("Malzeme adı (bitirmek için boş Enter): ")
-        if not malzeme_adi.strip():
+        malzeme_kodu = input("Malzeme kodu (bitirmek için boş Enter): ")
+        if not malzeme_kodu.strip():
             return kalemler
-        kalem = {
-            "malzeme_adi": malzeme_adi,
-            "miktar": tutar_sor("  Miktar: "),
-            "birim": input("  Birim: "),
-            "birim_fiyat": tutar_sor("  Birim fiyat: "),
-            "kategori": input("  Kategori (SARF / STRATEJIK): ").strip().upper(),
-        }
+        kalem: KalemGirdisi = {"malzeme_kodu": malzeme_kodu.strip().upper()}
+        birim = bos_ise_none(input("  Birim (Enter = temel birim): "))
+        if birim is not None:
+            kalem["birim"] = birim
+        kalem["miktar"] = tutar_sor("  Miktar: ")
+        kalem["birim_fiyat"] = tutar_sor("  Birim fiyat: ")
         iskonto_turu = input("  İskonto türü (ORAN / TUTAR, yoksa boş): ")
         if iskonto_turu.strip():
             kalem["iskonto_turu"] = iskonto_turu.strip().upper()
             kalem["iskonto_degeri"] = tutar_sor("  İskonto değeri: ")
-        if tavan_sor:
-            miktar_tavani = tutar_sor(
-                "  Miktar tavanı (yoksa boş): ", bos_olabilir=True
-            )
-            if miktar_tavani is not None:
-                kalem["miktar_tavani"] = miktar_tavani
         kalemler.append(kalem)
 
 
@@ -602,9 +591,7 @@ def talepten_kalemleri_sor(talep: Talep) -> list[KalemGirdisi]:
     return kalemler
 
 
-def kalemleri_sor(
-    servis: SatinAlmaServisi, tavan_sor: bool = True
-) -> list[KalemGirdisi]:
+def kalemleri_sor(servis: SatinAlmaServisi) -> list[KalemGirdisi]:
     """Önce isteğe bağlı talep bağını, sonra talepsiz ek kalemleri sorar (v1b).
 
     Talep numarası boş bırakılırsa bütün kalemler talepsizdir (v1a gibi).
@@ -613,7 +600,6 @@ def kalemleri_sor(
 
     Args:
         servis: Açık SatinAlmaServisi nesnesi.
-        tavan_sor: siparis_kalemlerini_sor'a geçer (teklifte False).
 
     Returns:
         Kalem sözlüklerinin listesi.
@@ -625,7 +611,7 @@ def kalemleri_sor(
     if talep is not None:
         kalemler = talepten_kalemleri_sor(talep)
         print("Talepte olmayan ek kalem varsa girin.")
-    kalemler += siparis_kalemlerini_sor(tavan_sor=tavan_sor)
+    kalemler += siparis_kalemlerini_sor()
     return kalemler
 
 
@@ -838,25 +824,25 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 
 
 def talep_kalemlerini_sor() -> list[KalemGirdisi]:
-    """Talep kalemlerini malzeme adı boş bırakılana kadar sorar (v1b).
+    """Talep kalemlerini malzeme kodu boş bırakılana kadar sorar.
 
-    Fiyat zorunlu değildir: tahmini birim fiyat boş bırakılabilir (E121).
-    İstenen teslim tarihi de isteğe bağlıdır (E167).
+    Malzeme kodu zorunlu; ad ve kategori karttan gelir (E158). Birim boşsa
+    temel birim. Tahmini birim fiyat ve istenen teslim tarihi isteğe
+    bağlıdır (E121, E167).
 
     Returns:
         Kalem sözlüklerinin listesi (talep_ac'ın beklediği biçim).
     """
     kalemler: list[KalemGirdisi] = []
     while True:
-        malzeme_adi = input("Malzeme adı (bitirmek için boş Enter): ")
-        if not malzeme_adi.strip():
+        malzeme_kodu = input("Malzeme kodu (bitirmek için boş Enter): ")
+        if not malzeme_kodu.strip():
             return kalemler
-        kalem = {
-            "malzeme_adi": malzeme_adi,
-            "miktar": tutar_sor("  Miktar: "),
-            "birim": input("  Birim: "),
-            "kategori": input("  Kategori (SARF / STRATEJIK): ").strip().upper(),
-        }
+        kalem: KalemGirdisi = {"malzeme_kodu": malzeme_kodu.strip().upper()}
+        birim = bos_ise_none(input("  Birim (Enter = temel birim): "))
+        if birim is not None:
+            kalem["birim"] = birim
+        kalem["miktar"] = tutar_sor("  Miktar: ")
         tahmini = tutar_sor("  Tahmini birim fiyat (yoksa boş): ", bos_olabilir=True)
         if tahmini is not None:
             kalem["tahmini_birim_fiyat"] = tahmini
@@ -956,7 +942,7 @@ def menu_teklif_kaydet(servis: SatinAlmaServisi) -> None:
         input("Tedarikçinin teklif numarası (boş bırakılabilir): ")
     )
     belge_tarihi, gecerlilik_tarihi = teklif_tarihlerini_sor()
-    kalemler = kalemleri_sor(servis, tavan_sor=False)
+    kalemler = kalemleri_sor(servis)
     while True:
         try:
             teklif = servis.teklif_kaydet(
@@ -970,14 +956,14 @@ def menu_teklif_kaydet(servis: SatinAlmaServisi) -> None:
         except KayitBulunamadiError as hata:
             hata_yaz(hata)
             tedarikci_kodu = tedarikci_sec(servis)
-            kalemler = kalemleri_sor(servis, tavan_sor=False)
+            kalemler = kalemleri_sor(servis)
         except GecersizGirisError as hata:
             hata_yaz(hata)
             if hata.kod in ("19g", "19h"):
                 belge_tarihi, gecerlilik_tarihi = teklif_tarihlerini_sor()
                 continue
             print("Kalemleri yeniden girin.")
-            kalemler = kalemleri_sor(servis, tavan_sor=False)
+            kalemler = kalemleri_sor(servis)
     print(
         f"Teklif kaydedildi: {teklif.teklif_no} · {teklif.durum} "
         f"· toplam {teklif.genel_toplam()}"

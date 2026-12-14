@@ -243,14 +243,15 @@ def test_surum_1_dosyasi_zincirle_son_surume_donusturulur(tmp_path, servis_kur):
     veri_dosyasi.write_text(json.dumps(ham_veri), encoding="utf-8")
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)
+    # Sürüm 1 dosyasında malzeme kartı yok; dönüşüm kart açmaz (E158).
+    assert yeni_servis.malzemeler == {}
+    defter = yeni_servis.malzeme_ekle("Defter", "adet", "SARF")
     yeni_talep = yeni_servis.talep_ac(
         "Muhasebe",
         [
             {
-                "malzeme_adi": "Defter",
+                "malzeme_kodu": defter.malzeme_kodu,
                 "miktar": Decimal("10"),
-                "birim": "adet",
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,
@@ -259,11 +260,9 @@ def test_surum_1_dosyasi_zincirle_son_surume_donusturulur(tmp_path, servis_kur):
         "TED-0001",
         [
             {
-                "malzeme_adi": "A4 kağıt",
+                "malzeme_kodu": defter.malzeme_kodu,
                 "miktar": Decimal("1"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,
