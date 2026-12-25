@@ -1,17 +1,14 @@
-"""Satın alma servisi: belgeleri bellekte tutar, iş kurallarını uygular.
+"""Satın alma servisi: iş kurallarını uygular; veri OrtakVeri'dedir.
 
 Menü (ana.py) ve senaryolar sadece SatinAlmaServisi'nin metotlarını
 çağırır; belgeleri kendileri değiştirmez. Her başarılı işlemden sonra
 veri dosyaya kaydedilir (E61).
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any, TypeVar
 
 from satin_alma.ayarlar import (
     AZAMI_VADE_GUN,
@@ -22,20 +19,17 @@ from satin_alma.ayarlar import (
     KARAR_GEREKCELERI,
     KUCUK_FARK_ESIGI,
     ODEME_YONTEMLERI,
-    OLAY_DOSYASI_ADI,
     ONEKLER,
     TEDARIKCI_DURUM_GEREKCELERI,
     TOLERANSLAR,
     VARSAYILAN_VADE_GUN,
     YASLANDIRMA_DILIMLERI,
-    Gerekce,
     IskontoTuru,
     KapidaRedNedeni,
     KarantinaNedeni,
     Kategori,
     OdemeYontemi,
 )
-from satin_alma.depolama import kaydet, yukle
 from satin_alma.eslestirme import (
     EslestirmeSonucu,
     KovaSonucu,
@@ -44,10 +38,8 @@ from satin_alma.eslestirme import (
     kurallari_uygula,
 )
 from satin_alma.hatalar import (
-    DepolamaError,
     GecersizGirisError,
     IslemYapilamazError,
-    KayitBulunamadiError,
 )
 from satin_alma.modeller import (
     TEDARIKCI_DURUM_GECISLERI,
@@ -77,17 +69,22 @@ from satin_alma.modeller import (
     TeklifKalemi,
     ToleransKopyasi,
 )
-from satin_alma.olaylar import DurumOzeti, olaylari_bul, olaylari_yaz
 from satin_alma.para import iskontoyu_dogrula, net_fiyat_hesapla
+from satin_alma.servisler.ortak_kurallar import (
+    KalemGirdisi,
+    ad_anahtari,
+    ad_benzerligi,
+    belge_tarihini_dogrula,
+    gerekceyi_dogrula,
+    siparisten_once_olamaz,
+    toleransi_dogrula,
+)
+from satin_alma.servisler.ortak_veri import OrtakVeri, Saat
 from satin_alma.tarihler import gercek_saat, tarihi_yaz, yerel_gun
 from satin_alma.vergi_no import vergi_no_dogrula
 
-# Menüden (ve v3a'da API'den) gelen kalem sözlüğü; alanlar servis içinde
-# doğrulanır. v3a'da Pydantic modeli bunun yerini alır (E140).
-KalemGirdisi = dict[str, Any]
-
-# _kayit_bul hangi sözlükte ararsa o belge türünü döndürür (Siparis, Fatura...).
-T = TypeVar("T")
+# Bu modülden dışarıya açılan adlar; menü ve testler bunları kullanır.
+__all__ = ["KalemGirdisi", "SatinAlmaServisi", "yaslandirma_dilimi"]
 
 
 @dataclass
@@ -189,350 +186,80 @@ class KarantinaSatiri:
         return toplam
 
 
-# _kayit_bul'un hata mesajında kullanılan belge türü adları (E132):
-# (servisteki sözlüğün adı, ekranda görünen tür).
-BELGE_TURLERI = (
-    ("tedarikciler", "Tedarikçi"),
-    ("talepler", "Talep"),
-    ("teklifler", "Teklif"),
-    ("siparisler", "Sipariş"),
-    ("mal_kabuller", "Mal kabul"),
-    ("faturalar", "Fatura"),
-    ("odemeler", "Ödeme"),
-    ("malzemeler", "Malzeme"),
-)
-
-
-def _belge_tarihini_dogrula(
-    belge_tarihi: date, kayit_tarihi: date, bugun: date, belge_adi: str, kod: str
-) -> None:
-    """Dışarıdan gelen kâğıdın tarihini kontrol eder (E156, E167).
-
-    Belge tarihi (SAP BLDAT) kayıt tarihinden (BUDAT) ve bugünden ileri
-    olamaz; kayıt tarihinin kendisi ileri olabilir (dönem kontrolü v3
-    sonrası).
-
-    Args:
-        belge_tarihi: Kâğıttaki tarih.
-        kayit_tarihi: Belgenin kayıt tarihi.
-        bugun: İşlemin yerel günü.
-        belge_adi: Mesajda görünen ad, ör. "Fatura tarihi".
-        kod: Hata kodu; çağıran verir (4j, 5j, 19g).
-
-    Raises:
-        GecersizGirisError: Belge tarihi ileriyse.
-    """
-    if belge_tarihi > min(kayit_tarihi, bugun):
-        raise GecersizGirisError(
-            f"{belge_adi} ({tarihi_yaz(belge_tarihi)}) kayıt tarihinden "
-            f"({tarihi_yaz(kayit_tarihi)}) ve bugünden ileri olamaz",
-            kod=kod,
-        )
-
-
-def _siparisten_once_olamaz(kayit_tarihi: date, siparis: Siparis, kod: str) -> None:
-    """Siparişe bağlı belgenin kayıt tarihi siparişten önce olamaz (E53).
-
-    Args:
-        kayit_tarihi: Mal kabulün ya da faturanın kayıt tarihi.
-        siparis: Bağlı sipariş.
-        kod: Hata kodu; çağıran verir (4k, 5l).
-
-    Raises:
-        GecersizGirisError: Kayıt tarihi siparişin kayıt tarihinden önceyse.
-    """
-    if kayit_tarihi < siparis.kayit_tarihi:
-        raise GecersizGirisError(
-            f"Kayıt tarihi ({tarihi_yaz(kayit_tarihi)}) {siparis.siparis_no} "
-            f"siparişinin kayıt tarihinden ({tarihi_yaz(siparis.kayit_tarihi)}) "
-            f"önce olamaz",
-            kod=kod,
-        )
-
-
-# Saat: çağrılınca zaman dilimli şu anı döndüren fonksiyon (E157).
-# Türkçe harfleri karşılaştırma için sade karşılıklarına çevirir.
-SADE_HARFLER = str.maketrans("ığşçöüâîû", "igscouaiu")
-
-
-def _ad_anahtari(ad: str) -> str:
-    """Adı karşılaştırma anahtarına çevirir: küçük, sade harf ve rakam.
-
-    Örnek: "ABC Ltd." → "abcltd"; "A4 KAĞIT", "a4 kagit" → "a4kagit"
-    (benzer ad uyarısı, E173). Sadece karşılaştırmada kullanılır; kartta ad
-    yazıldığı gibi kalır.
-    """
-    ad = ad.replace("İ", "i").replace("I", "i").casefold().translate(SADE_HARFLER)
-    return "".join(karakter for karakter in ad if karakter.isalnum())
-
-
-def _ad_benzerligi(ad: str, diger_ad: str) -> float:
-    """İki adın benzerliğini 0 (hiç) ile 1 (aynı) arasında verir."""
-    return SequenceMatcher(None, _ad_anahtari(ad), _ad_anahtari(diger_ad)).ratio()
-
-
-Saat = Callable[[], datetime]
-
-
 class SatinAlmaServisi:
     """Satın alma sürecinin bütün işlemleri: talep, teklif, sipariş, mal
     kabul, fatura, ödeme.
 
-    Belgeler numarayla anahtarlı sözlüklerde tutulur (ör. "SAS-0001" →
-    Siparis). Her başarılı işlem sonunda _kaydet çağrılır; hata veren
-    işlem hiçbir şeyi kaydetmez (E61).
+    Belgeler ortak veri nesnesindedir (OrtakVeri). Her başarılı işlem
+    sonunda veri kaydedilir; hata veren işlem hiçbir şeyi kaydetmez (E61).
     """
 
     def __init__(self, dosya_yolu: str | Path, saat: Saat = gercek_saat) -> None:
-        """Veri dosyasını açar ve belgeleri sözlüklere yerleştirir.
-
-        Saat dışarıdan verilir (bağımlılık enjeksiyonu, E157): programda
-        gerçek saat, testlerde SabitSaat. Her işlem saati bir kez okur
-        (simdi); o işlemdeki kayıt tarihi ve olay zamanı bu tek andan türer.
+        """Ortak veriyi açar.
 
         Args:
             dosya_yolu: Veri dosyasının yolu (programda VERI_DOSYASI,
                 testlerde tmp_path altındaki geçici dosya).
-            saat: Çağrılınca zaman dilimli şu anı (UTC) döndüren fonksiyon.
+            saat: Çağrılınca zaman dilimli şu anı (UTC) döndüren fonksiyon
+                (E157).
 
         Raises:
             DepolamaError: Dosya bozuksa ya da sürümü uyumsuzsa (10a, 10c).
         """
-        self.dosya_yolu = dosya_yolu
-        self.saat = saat
-        self.olay_dosyasi = Path(dosya_yolu).with_name(OLAY_DOSYASI_ADI)
-        self._yukle()
+        self._veri = OrtakVeri(dosya_yolu, saat)
+        self.dosya_yolu = self._veri.dosya_yolu
+        self.olay_dosyasi = self._veri.olay_dosyasi
+        self.bugun = self._veri.bugun
 
-    def bugun(self) -> date:
-        """Saatin şu anki gününü yerel saat diliminde döndürür.
+    @property
+    def tedarikciler(self) -> dict[str, Tedarikci]:
+        """Tedarikçi kartları: numara → Tedarikci."""
+        return self._veri.tedarikciler
 
-        Menünün "Enter = bugün" varsayılanı içindir (E164).
+    @property
+    def malzemeler(self) -> dict[str, Malzeme]:
+        """Malzeme kartları: numara → Malzeme."""
+        return self._veri.malzemeler
 
-        Returns:
-            SAAT_DILIMI'ndeki bugünün tarihi.
-        """
-        return yerel_gun(self.saat())
+    @property
+    def talepler(self) -> dict[str, Talep]:
+        """Talepler: numara → Talep."""
+        return self._veri.talepler
 
-    def _yukle(self) -> None:
-        """Veri dosyasını okur ve belgeleri sözlüklere yerleştirir.
+    @property
+    def teklifler(self) -> dict[str, Teklif]:
+        """Teklifler: numara → Teklif."""
+        return self._veri.teklifler
 
-        __init__ açılışta, _kaydet kayıt hata verince çağırır (B4): bellek
-        dosyanın son sağlam hâline döner. Dosya yoksa boş veriyle başlar.
+    @property
+    def siparisler(self) -> dict[str, Siparis]:
+        """Siparişler: numara → Siparis."""
+        return self._veri.siparisler
 
-        Raises:
-            DepolamaError: Dosya bozuksa ya da sürümü uyumsuzsa (10a, 10c).
-        """
-        veri = yukle(self.dosya_yolu)
+    @property
+    def mal_kabuller(self) -> dict[str, MalKabul]:
+        """Mal kabuller: numara → MalKabul."""
+        return self._veri.mal_kabuller
 
-        self.veri_surumu = veri["veri_surumu"]
-        self.sayaclar = veri["sayaclar"]
-        self.karantina_kararlari = veri["karantina_kararlari"]
+    @property
+    def faturalar(self) -> dict[str, Fatura]:
+        """Faturalar: numara → Fatura."""
+        return self._veri.faturalar
 
-        self.tedarikciler: dict[str, Tedarikci] = {}
-        for tedarikci in veri["tedarikciler"]:
-            self.tedarikciler[tedarikci.tedarikci_kodu] = tedarikci
+    @property
+    def odemeler(self) -> dict[str, Odeme]:
+        """Ödemeler: numara → Odeme."""
+        return self._veri.odemeler
 
-        self.siparisler: dict[str, Siparis] = {}
-        for siparis in veri["siparisler"]:
-            self.siparisler[siparis.siparis_no] = siparis
+    @property
+    def sayaclar(self) -> dict[str, int]:
+        """Numara sayaçları: önek → son verilen sayı."""
+        return self._veri.sayaclar
 
-        self.mal_kabuller: dict[str, MalKabul] = {}
-        for mal_kabul in veri["mal_kabuller"]:
-            self.mal_kabuller[mal_kabul.mal_kabul_no] = mal_kabul
-
-        self.faturalar: dict[str, Fatura] = {}
-        for fatura in veri["faturalar"]:
-            self.faturalar[fatura.fatura_no] = fatura
-
-        self.talepler: dict[str, Talep] = {}
-        for talep in veri["talepler"]:
-            self.talepler[talep.talep_no] = talep
-
-        self.teklifler: dict[str, Teklif] = {}
-        for teklif in veri["teklifler"]:
-            self.teklifler[teklif.teklif_no] = teklif
-
-        self.odemeler: dict[str, Odeme] = {}
-        for odeme in veri["odemeler"]:
-            self.odemeler[odeme.odeme_no] = odeme
-
-        self.malzemeler: dict[str, Malzeme] = {}
-        for malzeme in veri["malzemeler"]:
-            self.malzemeler[malzeme.malzeme_kodu] = malzeme
-
-        self._son_ozet = self._durum_ozeti()
-
-    def _kaydet(self, simdi: datetime) -> None:
-        """Bellekteki bütün veriyi dosyaya yazar.
-
-        Sözlükler listeye çevrilir, depolama.kaydet çağrılır; kayıt başarılıysa
-        önceki durum özetiyle farklar olaylar.jsonl'a yazılır (E143). Her başarılı
-        işlemin son adımıdır (E61, E91). Yazma hata verirse bellek dosyadan
-        yeniden yüklenir, sonra hata yukarı iletilir (B4): bellekte dosyada
-        olmayan bir "hayalet" belge ya da artmış sayaç kalmaz. Dosyanın son
-        sağlam hâlini güvenli yazma korur (B3).
-
-        Args:
-            simdi: İşlemin anı; olay zamanı olarak yazılır (E157).
-
-        Raises:
-            DepolamaError: Dosya yazılamazsa (10b).
-        """
-        veri = {
-            "veri_surumu": self.veri_surumu,
-            "sayaclar": self.sayaclar,
-            "tedarikciler": list(self.tedarikciler.values()),
-            "siparisler": list(self.siparisler.values()),
-            "mal_kabuller": list(self.mal_kabuller.values()),
-            "faturalar": list(self.faturalar.values()),
-            "karantina_kararlari": self.karantina_kararlari,
-            "talepler": list(self.talepler.values()),
-            "teklifler": list(self.teklifler.values()),
-            "odemeler": list(self.odemeler.values()),
-            "malzemeler": list(self.malzemeler.values()),
-        }
-        try:
-            kaydet(veri, self.dosya_yolu)
-        except DepolamaError:
-            self._yukle()
-            raise
-        simdiki = self._durum_ozeti()
-        olaylari_yaz(self.olay_dosyasi, olaylari_bul(self._son_ozet, simdiki), simdi)
-        self._son_ozet = simdiki
-
-    def _durum_ozeti(self) -> DurumOzeti:
-        """Bütün belgelerin durumunu ve iptal bilgisini tek sözlükte toplar.
-
-        _kaydet bir önceki özetle karşılaştırıp olayları bulur (E143);
-        hangi metot neyi değiştirdiyse hepsi yakalanır.
-
-        Returns:
-            (belge türü, belge no) → (durum ya da None, iptal edildi mi).
-        """
-        ozet: DurumOzeti = {}
-        for tedarikci_kodu, tedarikci in self.tedarikciler.items():
-            ozet[("tedarikci", tedarikci_kodu)] = (tedarikci.durum, False)
-        for malzeme_kodu in self.malzemeler:
-            ozet[("malzeme", malzeme_kodu)] = (None, False)
-        for no, talep in self.talepler.items():
-            ozet[("talep", no)] = (talep.durum, talep.iptal_bilgisi.iptal_edildi)
-        for no, teklif in self.teklifler.items():
-            ozet[("teklif", no)] = (teklif.durum, teklif.iptal_bilgisi.iptal_edildi)
-        for no, siparis in self.siparisler.items():
-            ozet[("siparis", no)] = (
-                siparis.durum,
-                siparis.iptal_bilgisi.iptal_edildi,
-            )
-        for no, mal_kabul in self.mal_kabuller.items():
-            ozet[("mal_kabul", no)] = (None, mal_kabul.iptal_bilgisi.iptal_edildi)
-        for no, fatura in self.faturalar.items():
-            ozet[("fatura", no)] = (fatura.durum, fatura.iptal_bilgisi.iptal_edildi)
-        for no, odeme in self.odemeler.items():
-            ozet[("odeme", no)] = (None, odeme.iptal_bilgisi.iptal_edildi)
-        return ozet
-
-    def _numara_ver(self, onek: str) -> str:
-        """Önekin sayacını bir artırır ve sıradaki belge numarasını döndürür.
-
-        Sayaç önce artar, sonra numara üretilir (sayaç 0 ise ilk numara
-        "SAS-0001"). Dosyaya yazmaz; işlemi yapan metot sonunda _kaydet'i
-        çağırır.
-
-        Args:
-            onek: "TED", "SAS", "MKB" ya da "FTR".
-
-        Returns:
-            "SAS-0002" biçiminde numara.
-        """
-        self.sayaclar[onek] += 1
-        return f"{onek}-{self.sayaclar[onek]:04d}"
-
-    def _kayit_bul(self, kayitlar: dict[str, T], numara: str, kod: str) -> T:
-        """Numarası verilen belgeyi verilen sözlükte bulur.
-
-        Bütün belge türleri için tek yardımcı: hangi sözlükte aranacağını
-        çağıran söyler (ör. self.siparisler). Bulunamazsa mesaj kaydın
-        türünü söyler ("Fatura bulunamadı: FTR-0009"); numara boşsa
-        "Fatura numarası girilmedi" der (E132). Tür, sözlüğün kendisinden
-        çıkarılır; çağıranların değişmesi gerekmez.
-
-        Args:
-            kayitlar: Numarayla anahtarlı belge sözlüğü.
-            numara: Aranan numara, ör. "SAS-0001".
-            kod: Bulunamazsa verilecek hata kodu; çağıran metot işlemini
-                bildiği için kodu o verir (E129), ör. "9a".
-
-        Returns:
-            Bulunan belge nesnesi.
-
-        Raises:
-            KayitBulunamadiError: Numara sözlükte yoksa (kod: çağıranın
-                verdiği).
-        """
-        if numara not in kayitlar:
-            belge_turu = "Kayıt"
-            for alan_adi, tur_adi in BELGE_TURLERI:
-                if getattr(self, alan_adi) is kayitlar:
-                    belge_turu = tur_adi
-            if not str(numara).strip():
-                mesaj = f"{belge_turu} numarası girilmedi"
-            else:
-                mesaj = f"{belge_turu} bulunamadı: {numara}"
-            raise KayitBulunamadiError(mesaj, kod=kod)
-        return kayitlar[numara]
-
-    def _aktif_mal_kabuller(self, siparis_no: str) -> list[MalKabul]:
-        """Siparişin iptal edilmemiş mal kabullerini verir.
-
-        Args:
-            siparis_no: Sipariş numarası, ör. "SAS-0001".
-
-        Returns:
-            MalKabul listesi, kayıt sırasıyla; yoksa boş liste.
-        """
-        aktif_mal_kabuller = []
-        for mal_kabul in self.mal_kabuller.values():
-            if (
-                mal_kabul.siparis_no == siparis_no
-                and not mal_kabul.iptal_bilgisi.iptal_edildi
-            ):
-                aktif_mal_kabuller.append(mal_kabul)
-        return aktif_mal_kabuller
-
-    def _gerekceyi_dogrula(
-        self,
-        gerekce: str,
-        notu: str | None,
-        gecerli_gerekceler: tuple[Gerekce, ...],
-        kod: str,
-    ) -> None:
-        """Gerekçe kodunu ve DIGER'in notunu kontrol eder.
-
-        Karar, iptal ve karantina kararı metotlarının ortak yardımcısı
-        (E113); hiçbir şeyi değiştirmez.
-
-        Args:
-            gerekce: Seçilen gerekçe kodu, ör. "MUKERRER_GIRIS".
-            notu: Açıklama; gerekçe DIGER ise zorunlu.
-            gecerli_gerekceler: O işlemin izinli gerekçeleri,
-                ör. IPTAL_GEREKCELERI["FATURA"].
-            kod: Hata kodu; çağıran metot verir (E129): 7c, 12a, 15c.
-
-        Raises:
-            GecersizGirisError: Gerekçe listede yoksa ya da DIGER seçilip
-                not boşsa (kod: çağıranın verdiği).
-        """
-        if gerekce not in gecerli_gerekceler:
-            raise GecersizGirisError(
-                f"Geçersiz gerekçe: {gerekce}; geçerli olanlar: "
-                f"{', '.join(gecerli_gerekceler)}",
-                kod=kod,
-            )
-        if gerekce == "DIGER" and (not notu or not notu.strip()):
-            raise GecersizGirisError(
-                "DIGER seçildiğinde açıklama notu zorunlu",
-                kod=kod,
-            )
+    @property
+    def veri_surumu(self) -> int:
+        """Yüklenen verinin biçim sürümü."""
+        return self._veri.veri_surumu
 
     def _kalemi_dogrula(
         self,
@@ -637,8 +364,8 @@ class SatinAlmaServisi:
             raise GecersizGirisError(
                 f"Kalem {kalem_no}: malzeme kodu zorunlu", kod="2i"
             )
-        malzeme = self._kayit_bul(
-            self.malzemeler, malzeme_kodu.strip().upper(), kod="2j"
+        malzeme = self._veri.kayit_bul(
+            self._veri.malzemeler, malzeme_kodu.strip().upper(), kod="2j"
         )
         birim, katsayi = self._kalem_birimi(malzeme, kalem.get("birim"), kalem_no)
         hazir_kalem = dict(kalem)
@@ -729,7 +456,7 @@ class SatinAlmaServisi:
         Returns:
             Bağlı kalemin bulunduğu Siparis; yoksa None.
         """
-        for siparis in self.siparisler.values():
+        for siparis in self._veri.siparisler.values():
             if siparis.iptal_bilgisi.iptal_edildi:
                 continue
             for siparis_kalemi in siparis.siparis_kalemleri:
@@ -808,7 +535,7 @@ class SatinAlmaServisi:
                 kod=kopya_kodu,
             )
 
-        talep = self._kayit_bul(self.talepler, talep_no, kod=bulunamadi_kodu)
+        talep = self._veri.kayit_bul(self._veri.talepler, talep_no, kod=bulunamadi_kodu)
         if talep.iptal_bilgisi.iptal_edildi or talep.durum != TalepDurumu.ONAYLANDI:
             raise IslemYapilamazError(
                 f"{talep_no}: sadece iptal edilmemiş ONAYLANDI talebe "
@@ -852,7 +579,7 @@ class SatinAlmaServisi:
                 (1b, 1c), vade 0 ile AZAMI_VADE_GUN arasında değilse (1e).
             IslemYapilamazError: Aynı VKN başka kartta kayıtlıysa (1d).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if not tedarikci_adi or not tedarikci_adi.strip():
             raise GecersizGirisError("Tedarikçi adı boş olamaz", kod="1a")
         vkn = vergi_no_dogrula(vkn)
@@ -861,7 +588,7 @@ class SatinAlmaServisi:
             vade_gun = VARSAYILAN_VADE_GUN
         self._kart_vadesini_dogrula(vade_gun)
 
-        tedarikci_kodu = self._numara_ver(ONEKLER["tedarikci"])
+        tedarikci_kodu = self._veri.numara_ver(ONEKLER["tedarikci"])
         yeni_tedarikci = Tedarikci(
             tedarikci_kodu=tedarikci_kodu,
             tedarikci_adi=tedarikci_adi.strip(),
@@ -870,8 +597,8 @@ class SatinAlmaServisi:
             vkn=vkn,
             vade_gun=vade_gun,
         )
-        self.tedarikciler[tedarikci_kodu] = yeni_tedarikci
-        self._kaydet(simdi)
+        self._veri.tedarikciler[tedarikci_kodu] = yeni_tedarikci
+        self._veri.kaydet(simdi)
         return yeni_tedarikci
 
     def _vkn_baska_kartta_yok(self, vkn: str, haric_kod: str | None = None) -> None:
@@ -884,7 +611,7 @@ class SatinAlmaServisi:
         Raises:
             IslemYapilamazError: Başka kartta aynı VKN varsa (1d).
         """
-        for tedarikci in self.tedarikciler.values():
+        for tedarikci in self._veri.tedarikciler.values():
             if tedarikci.vkn == vkn and tedarikci.tedarikci_kodu != haric_kod:
                 raise IslemYapilamazError(
                     f"Bu vergi numarası zaten {tedarikci.tedarikci_kodu} "
@@ -917,10 +644,10 @@ class SatinAlmaServisi:
         Returns:
             Benzer adlı tedarikçiler; yoksa boş liste.
         """
-        aranan = _ad_anahtari(tedarikci_adi)
+        aranan = ad_anahtari(tedarikci_adi)
         benzerler: list[Tedarikci] = []
-        for tedarikci in self.tedarikciler.values():
-            if _ad_anahtari(tedarikci.tedarikci_adi) == aranan:
+        for tedarikci in self._veri.tedarikciler.values():
+            if ad_anahtari(tedarikci.tedarikci_adi) == aranan:
                 benzerler.append(tedarikci)
         return benzerler
 
@@ -936,7 +663,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Kod yoksa (29a).
         """
-        return self._kayit_bul(self.tedarikciler, tedarikci_kodu, kod="29a")
+        return self._veri.kayit_bul(self._veri.tedarikciler, tedarikci_kodu, kod="29a")
 
     def tedarikci_guncelle(
         self,
@@ -973,7 +700,7 @@ class SatinAlmaServisi:
                 vade aralık dışındaysa (1e), tolerans negatifse (1h).
             IslemYapilamazError: VKN başka kartta kayıtlıysa (1d).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         tedarikci = self.tedarikci_bul(tedarikci_kodu)
         if tedarikci_adi is not None and not tedarikci_adi.strip():
             raise GecersizGirisError("Tedarikçi adı boş olamaz", kod="1a")
@@ -983,7 +710,7 @@ class SatinAlmaServisi:
         if vade_gun is not None:
             self._kart_vadesini_dogrula(vade_gun)
         if ozel_tolerans is not None:
-            self._toleransi_dogrula(ozel_tolerans, kod="1h")
+            toleransi_dogrula(ozel_tolerans, kod="1h")
             tedarikci.ozel_tolerans = ozel_tolerans
 
         if tedarikci_adi is not None:
@@ -994,7 +721,7 @@ class SatinAlmaServisi:
             tedarikci.vkn = vkn
         if vade_gun is not None:
             tedarikci.vade_gun = vade_gun
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
         return tedarikci
 
     def irtibat_kisisi_ekle(
@@ -1025,7 +752,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Ad ya da soyad boşsa (1f), e-posta biçimi
                 hatalıysa (1g).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         tedarikci = self.tedarikci_bul(tedarikci_kodu)
         if not ad.strip() or not soyad.strip():
             raise GecersizGirisError(
@@ -1046,7 +773,7 @@ class SatinAlmaServisi:
             eposta=eposta,
         )
         tedarikci.irtibat_kisileri.append(kisi)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
         return kisi
 
     def tedarikci_durumu_degistir(
@@ -1077,7 +804,7 @@ class SatinAlmaServisi:
             GecersizGirisError: Gerekçe izinli değilse ya da DIGER'de not
                 boşsa (29c).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         tedarikci = self.tedarikci_bul(tedarikci_kodu)
         if yeni_durum not in TEDARIKCI_DURUM_GECISLERI[tedarikci.durum]:
             raise IslemYapilamazError(
@@ -1085,13 +812,13 @@ class SatinAlmaServisi:
                 f"{yeni_durum.etiket} geçişine izin yok",
                 kod="29b",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce, notu, TEDARIKCI_DURUM_GEREKCELERI[yeni_durum], kod="29c"
         )
         tedarikci.durum_degistir(yeni_durum)
         tedarikci.durum_gerekcesi = gerekce
         tedarikci.durum_notu = notu
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
         return tedarikci
 
     def _vkn_beyanini_dogrula(self, beyan: str, tedarikci_kodu: str) -> str:
@@ -1113,7 +840,7 @@ class SatinAlmaServisi:
             IslemYapilamazError: Kartta başka VKN kayıtlıysa (5n).
         """
         beyan = vergi_no_dogrula(beyan)
-        tedarikci = self.tedarikciler[tedarikci_kodu]
+        tedarikci = self._veri.tedarikciler[tedarikci_kodu]
         if tedarikci.vkn is not None and beyan != tedarikci.vkn:
             raise IslemYapilamazError(
                 f"Faturadaki vergi numarası ({beyan}) {tedarikci.tedarikci_kodu} "
@@ -1136,7 +863,7 @@ class SatinAlmaServisi:
         Returns:
             Vade (gün), ör. 45.
         """
-        kart_vadesi = self.tedarikciler[tedarikci_kodu].vade_gun
+        kart_vadesi = self._veri.tedarikciler[tedarikci_kodu].vade_gun
         return kart_vadesi if kart_vadesi is not None else VARSAYILAN_VADE_GUN
 
     def fatura_vadesi(self, siparis_no: str) -> int:
@@ -1171,7 +898,7 @@ class SatinAlmaServisi:
         Raises:
             IslemYapilamazError: Kartın durumu engelli_durumlar'daysa.
         """
-        tedarikci = self.tedarikciler[tedarikci_kodu]
+        tedarikci = self._veri.tedarikciler[tedarikci_kodu]
         if tedarikci.durum in engelli_durumlar:
             raise IslemYapilamazError(
                 f"{tedarikci.tedarikci_kodu} ({tedarikci.tedarikci_adi}) "
@@ -1212,7 +939,7 @@ class SatinAlmaServisi:
                 kategori geçersizse (30c), miktar tavanı negatifse (30d),
                 dönüşüm hatalıysa (30e), tolerans negatifse (30f).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         malzeme_adi = self._malzeme_adini_dogrula(malzeme_adi)
         temel_birim = self._temel_birimi_dogrula(temel_birim)
         kategori = self._malzeme_kategorisini_dogrula(kategori)
@@ -1220,8 +947,8 @@ class SatinAlmaServisi:
         donusumler = self._donusumleri_dogrula(birim_donusumleri or {}, temel_birim)
         if ozel_tolerans is None:
             ozel_tolerans = OzelTolerans()
-        self._toleransi_dogrula(ozel_tolerans, kod="30f")
-        malzeme_kodu = self._numara_ver(ONEKLER["malzeme"])
+        toleransi_dogrula(ozel_tolerans, kod="30f")
+        malzeme_kodu = self._veri.numara_ver(ONEKLER["malzeme"])
         yeni_malzeme = Malzeme(
             malzeme_kodu=malzeme_kodu,
             malzeme_adi=malzeme_adi,
@@ -1232,8 +959,8 @@ class SatinAlmaServisi:
             birim_donusumleri=donusumler,
             ozel_tolerans=ozel_tolerans,
         )
-        self.malzemeler[malzeme_kodu] = yeni_malzeme
-        self._kaydet(simdi)
+        self._veri.malzemeler[malzeme_kodu] = yeni_malzeme
+        self._veri.kaydet(simdi)
         return yeni_malzeme
 
     @staticmethod
@@ -1312,25 +1039,6 @@ class SatinAlmaServisi:
             temiz[birim] = katsayi
         return temiz
 
-    @staticmethod
-    def _toleransi_dogrula(ozel_tolerans: OzelTolerans, kod: str) -> None:
-        """Özel toleransın dolu alanlarının 0 ya da büyük sayı olduğunu
-        kontrol eder. Kodu çağıran verir (E129): malzeme 30f, tedarikçi 1h.
-
-        Raises:
-            GecersizGirisError: Bir alan sayı değilse ya da negatifse.
-        """
-        for alan in fields(ozel_tolerans):
-            deger = getattr(ozel_tolerans, alan.name)
-            if deger is None or alan.name == "anlasma_notu":
-                continue
-            if not isinstance(deger, Decimal) or deger < 0:
-                raise GecersizGirisError(
-                    f"Tolerans değeri 0 ya da büyük bir sayı olmalı: "
-                    f"{alan.name} = {deger}",
-                    kod=kod,
-                )
-
     def malzeme_bul(self, malzeme_kodu: str) -> Malzeme:
         """Malzeme kartını koduyla bulur ve döndürür; hiçbir şeyi değiştirmez.
 
@@ -1343,7 +1051,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Kod yoksa (31a).
         """
-        return self._kayit_bul(self.malzemeler, malzeme_kodu, kod="31a")
+        return self._veri.kayit_bul(self._veri.malzemeler, malzeme_kodu, kod="31a")
 
     def malzemeleri_listele(self) -> list[Malzeme]:
         """Bütün malzemeleri kayıt sırasıyla verir.
@@ -1351,7 +1059,7 @@ class SatinAlmaServisi:
         Returns:
             Malzeme listesi; malzeme yoksa boş liste.
         """
-        return list(self.malzemeler.values())
+        return list(self._veri.malzemeler.values())
 
     def benzer_adli_malzemeler(self, malzeme_adi: str) -> list[Malzeme]:
         """Adı yeni ada benzeyen kartları en benzerden başlayarak verir.
@@ -1368,8 +1076,8 @@ class SatinAlmaServisi:
             Benzer adlı malzemeler; yoksa boş liste.
         """
         puanlilar: list[tuple[float, Malzeme]] = []
-        for malzeme in self.malzemeler.values():
-            puan = _ad_benzerligi(malzeme_adi, malzeme.malzeme_adi)
+        for malzeme in self._veri.malzemeler.values():
+            puan = ad_benzerligi(malzeme_adi, malzeme.malzeme_adi)
             if puan >= BENZER_AD_ESIGI:
                 puanlilar.append((puan, malzeme))
         puanlilar.sort(key=lambda puanli: puanli[0], reverse=True)
@@ -1380,15 +1088,15 @@ class SatinAlmaServisi:
 
         İptal edilmiş belgeler de sayılır: kalemleri kayıtta durur.
         """
-        for talep in self.talepler.values():
+        for talep in self._veri.talepler.values():
             for talep_kalemi in talep.talep_kalemleri:
                 if talep_kalemi.malzeme_kodu == malzeme_kodu:
                     return True
-        for teklif in self.teklifler.values():
+        for teklif in self._veri.teklifler.values():
             for teklif_kalemi in teklif.teklif_kalemleri:
                 if teklif_kalemi.malzeme_kodu == malzeme_kodu:
                     return True
-        for siparis in self.siparisler.values():
+        for siparis in self._veri.siparisler.values():
             for siparis_kalemi in siparis.siparis_kalemleri:
                 if siparis_kalemi.malzeme_kodu == malzeme_kodu:
                     return True
@@ -1452,7 +1160,7 @@ class SatinAlmaServisi:
                 değiştirilmek istenirse (31b).
             GecersizGirisError: 30a-30f.
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         malzeme = self.malzeme_bul(malzeme_kodu)
         if malzeme_adi is not None:
             malzeme_adi = self._malzeme_adini_dogrula(malzeme_adi)
@@ -1466,7 +1174,7 @@ class SatinAlmaServisi:
             birim_donusumleri, yeni_temel_birim
         )
         if ozel_tolerans is not None:
-            self._toleransi_dogrula(ozel_tolerans, kod="30f")
+            toleransi_dogrula(ozel_tolerans, kod="30f")
         if malzeme_adi is not None:
             malzeme.malzeme_adi = malzeme_adi
         if kategori is not None:
@@ -1477,7 +1185,7 @@ class SatinAlmaServisi:
         malzeme.birim_donusumleri = birim_donusumleri
         if ozel_tolerans is not None:
             malzeme.ozel_tolerans = ozel_tolerans
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
         return malzeme
 
     def talep_ac(
@@ -1509,7 +1217,7 @@ class SatinAlmaServisi:
                 kayıt tarihinden önceyse (17b); kalem kuralları bozulursa
                 (2b-2g).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if not talep_eden or not talep_eden.strip():
             raise GecersizGirisError("Talep eden boş olamaz", kod="17a")
         kalemler = [
@@ -1550,7 +1258,7 @@ class SatinAlmaServisi:
             )
             kalem_no += KALEM_NO_ARTISI
 
-        talep_no = self._numara_ver(ONEKLER["talep"])
+        talep_no = self._veri.numara_ver(ONEKLER["talep"])
         yeni_talep = Talep(
             talep_no=talep_no,
             talep_eden=talep_eden.strip(),
@@ -1558,8 +1266,8 @@ class SatinAlmaServisi:
             kayit_tarihi=tarih,
             olusturma_zamani=simdi,
         )
-        self.talepler[talep_no] = yeni_talep
-        self._kaydet(simdi)
+        self._veri.talepler[talep_no] = yeni_talep
+        self._veri.kaydet(simdi)
         return yeni_talep
 
     def talep_bul(self, talep_no: str) -> Talep:
@@ -1576,7 +1284,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Numara yoksa (18a).
         """
-        return self._kayit_bul(self.talepler, talep_no, kod="18a")
+        return self._veri.kayit_bul(self._veri.talepler, talep_no, kod="18a")
 
     def talep_onayla(self, talep_no: str, tarih: date | None = None) -> None:
         """TASLAK talebi onaylar; onay gerekçesizdir (T2). Değer döndürmez.
@@ -1592,7 +1300,7 @@ class SatinAlmaServisi:
             IslemYapilamazError: Talep iptal edilmişse ya da TASLAK
                 değilse (18b).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
         talep = self.talep_bul(talep_no)
@@ -1604,7 +1312,7 @@ class SatinAlmaServisi:
             )
         talep.durum_degistir(TalepDurumu.ONAYLANDI)
         talep.karar_tarihi = tarih
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def talep_reddet(
         self,
@@ -1630,7 +1338,7 @@ class SatinAlmaServisi:
                 değilse (18b).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
         talep = self.talep_bul(talep_no)
@@ -1640,7 +1348,7 @@ class SatinAlmaServisi:
                 f"(şu an {talep.durum})",
                 kod="18b",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=KARAR_GEREKCELERI["TALEP_RED"],
@@ -1650,7 +1358,7 @@ class SatinAlmaServisi:
         talep.karar_gerekcesi = gerekce
         talep.karar_notu = notu
         talep.karar_tarihi = tarih
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def _talebe_bagli_aktif_belgeleri_kontrol_et(self, talep_no: str) -> None:
         """Talebe bağlı aktif teklif ya da sipariş varsa iptali durdurur (R3).
@@ -1661,7 +1369,7 @@ class SatinAlmaServisi:
         Raises:
             IslemYapilamazError: Bağlı aktif teklif ya da sipariş varsa (22a).
         """
-        for teklif in self.teklifler.values():
+        for teklif in self._veri.teklifler.values():
             if (
                 teklif.durum == TeklifDurumu.REDDEDILDI
                 or teklif.iptal_bilgisi.iptal_edildi
@@ -1674,7 +1382,7 @@ class SatinAlmaServisi:
                         f"({teklif.teklif_no}), önce teklifi iptal edin",
                         kod="22a",
                     )
-        for siparis in self.siparisler.values():
+        for siparis in self._veri.siparisler.values():
             if siparis.iptal_bilgisi.iptal_edildi:
                 continue
             for siparis_kalemi in siparis.siparis_kalemleri:
@@ -1710,7 +1418,7 @@ class SatinAlmaServisi:
                 teklif ya da sipariş varsa (22a).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
         talep = self.talep_bul(talep_no)
@@ -1720,14 +1428,14 @@ class SatinAlmaServisi:
                 kod="22c",
             )
         self._talebe_bagli_aktif_belgeleri_kontrol_et(talep_no)
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=IPTAL_GEREKCELERI["TALEP"],
             kod="12a",
         )
         talep.iptal_bilgisi.iptal_et(gerekce, notu, tarih)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def teklif_kaydet(
         self,
@@ -1771,8 +1479,8 @@ class SatinAlmaServisi:
             IslemYapilamazError: Bağlı talep onaylı değilse ya da iptal
                 edilmişse (19b, K2); kalem o talepte yoksa (19c).
         """
-        simdi = self.saat()
-        self._kayit_bul(self.tedarikciler, tedarikci_kodu, kod="19a")
+        simdi = self._veri.saat()
+        self._veri.kayit_bul(self._veri.tedarikciler, tedarikci_kodu, kod="19a")
         self._tedarikci_kullanilabilir(
             tedarikci_kodu, (TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF), "19i"
         )
@@ -1836,7 +1544,7 @@ class SatinAlmaServisi:
             )
             kalem_no += KALEM_NO_ARTISI
 
-        teklif_no = self._numara_ver(ONEKLER["teklif"])
+        teklif_no = self._veri.numara_ver(ONEKLER["teklif"])
         yeni_teklif = Teklif(
             teklif_no=teklif_no,
             tedarikci_kodu=tedarikci_kodu,
@@ -1847,8 +1555,8 @@ class SatinAlmaServisi:
             gecerlilik_tarihi=gecerlilik_tarihi,
             olusturma_zamani=simdi,
         )
-        self.teklifler[teklif_no] = yeni_teklif
-        self._kaydet(simdi)
+        self._veri.teklifler[teklif_no] = yeni_teklif
+        self._veri.kaydet(simdi)
         return yeni_teklif
 
     def _teklif_tarihlerini_dogrula(
@@ -1872,7 +1580,7 @@ class SatinAlmaServisi:
                 önceyse (19h).
         """
         if belge_tarihi is not None:
-            _belge_tarihini_dogrula(
+            belge_tarihini_dogrula(
                 belge_tarihi, kayit_tarihi, bugun, "Teklif tarihi", kod="19g"
             )
         if gecerlilik_tarihi is not None and gecerlilik_tarihi < kayit_tarihi:
@@ -1896,7 +1604,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Numara yoksa (21a).
         """
-        return self._kayit_bul(self.teklifler, teklif_no, kod="21a")
+        return self._veri.kayit_bul(self._veri.teklifler, teklif_no, kod="21a")
 
     def teklif_siparise_donustu_mu(self, teklif_no: str) -> bool:
         """Teklife bağlı iptal edilmemiş sipariş var mı, söyler (E122).
@@ -1915,7 +1623,7 @@ class SatinAlmaServisi:
             KayitBulunamadiError: Teklif yoksa (21a).
         """
         self.teklif_bul(teklif_no)
-        for siparis in self.siparisler.values():
+        for siparis in self._veri.siparisler.values():
             if siparis.iptal_bilgisi.iptal_edildi:
                 continue
             for siparis_kalemi in siparis.siparis_kalemleri:
@@ -1948,7 +1656,7 @@ class SatinAlmaServisi:
                 da siparişe dönüşmüşse (21b).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
         teklif = self.teklif_bul(teklif_no)
@@ -1963,7 +1671,7 @@ class SatinAlmaServisi:
                 f"{teklif_no}: teklif siparişe dönüşmüş, önce siparişi iptal edin",
                 kod="21b",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=KARAR_GEREKCELERI["TEKLIF_RED"],
@@ -1973,7 +1681,7 @@ class SatinAlmaServisi:
         teklif.karar_gerekcesi = gerekce
         teklif.karar_notu = notu
         teklif.karar_tarihi = tarih
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def teklif_iptal_et(
         self,
@@ -1999,7 +1707,7 @@ class SatinAlmaServisi:
                 sipariş varsa (22b).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
         teklif = self.teklif_bul(teklif_no)
@@ -2014,14 +1722,14 @@ class SatinAlmaServisi:
                 f"siparişi iptal edin",
                 kod="22b",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=IPTAL_GEREKCELERI["TEKLIF"],
             kod="12a",
         )
         teklif.iptal_bilgisi.iptal_et(gerekce, notu, tarih)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def _siparis_teklifini_kontrol_et(
         self, teklif_no: str, tedarikci_kodu: str
@@ -2033,7 +1741,7 @@ class SatinAlmaServisi:
             IslemYapilamazError: Teklif iptal edilmiş ya da ACIK değilse (20b),
                 başka tedarikçinin teklifiyse (20e).
         """
-        teklif = self._kayit_bul(self.teklifler, teklif_no, kod="20a")
+        teklif = self._veri.kayit_bul(self._veri.teklifler, teklif_no, kod="20a")
         if teklif.iptal_bilgisi.iptal_edildi or teklif.durum != TeklifDurumu.ACIK:
             raise IslemYapilamazError(
                 f"{teklif_no}: sadece iptal edilmemiş ACIK tekliften "
@@ -2094,9 +1802,9 @@ class SatinAlmaServisi:
         miktarı malzeme kartı belirleyebilir. Malzeme kodu olmayan eski
         kalemde sadece kategori ve tedarikçi kullanılır.
         """
-        kartlar = [self.tedarikciler[tedarikci_kodu].ozel_tolerans]
+        kartlar = [self._veri.tedarikciler[tedarikci_kodu].ozel_tolerans]
         if malzeme_kodu is not None:
-            kartlar.append(self.malzemeler[malzeme_kodu].ozel_tolerans)
+            kartlar.append(self._veri.malzemeler[malzeme_kodu].ozel_tolerans)
         sinirlar: dict[str, Decimal] = {}
         for alan, genel in TOLERANSLAR[kategori].items():
             ozel_sinirlar = [
@@ -2151,7 +1859,7 @@ class SatinAlmaServisi:
         """
         if kalem["malzeme_kodu"] is None:
             return None
-        malzeme = self.malzemeler[kalem["malzeme_kodu"]]
+        malzeme = self._veri.malzemeler[kalem["malzeme_kodu"]]
         if malzeme.miktar_tavani is None:
             return None
         katsayi: Decimal = kalem["donusum_katsayisi"]
@@ -2211,8 +1919,8 @@ class SatinAlmaServisi:
                 miktarından büyükse (20g, B5); bağlı teklif ACIK değilse ya
                 da iptal edilmişse (20b), başka tedarikçininse (20e).
         """
-        simdi = self.saat()
-        self._kayit_bul(self.tedarikciler, tedarikci_kodu, kod="2a")
+        simdi = self._veri.saat()
+        self._veri.kayit_bul(self._veri.tedarikciler, tedarikci_kodu, kod="2a")
         self._tedarikci_kullanilabilir(
             tedarikci_kodu, (TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF), "2h"
         )
@@ -2257,7 +1965,7 @@ class SatinAlmaServisi:
             )
             kalem_no += KALEM_NO_ARTISI
 
-        siparis_no = self._numara_ver(ONEKLER["siparis"])
+        siparis_no = self._veri.numara_ver(ONEKLER["siparis"])
         yeni_siparis = Siparis(
             siparis_no=siparis_no,
             tedarikci_kodu=tedarikci_kodu,
@@ -2266,8 +1974,8 @@ class SatinAlmaServisi:
             olusturma_zamani=simdi,
             vade_gun=self.siparis_vadesi(tedarikci_kodu),
         )
-        self.siparisler[siparis_no] = yeni_siparis
-        self._kaydet(simdi)
+        self._veri.siparisler[siparis_no] = yeni_siparis
+        self._veri.kaydet(simdi)
         return yeni_siparis
 
     def tekliften_siparis_ac(
@@ -2299,9 +2007,9 @@ class SatinAlmaServisi:
                 ACIK değilse (20b), geçerlilik süresi dolmuşsa (20j);
                 siparis_ac'ın diğer hataları.
         """
-        teklif = self._kayit_bul(self.teklifler, teklif_no, kod="20a")
+        teklif = self._veri.kayit_bul(self._veri.teklifler, teklif_no, kod="20a")
         if tarih is None:
-            tarih = self.bugun()
+            tarih = self._veri.bugun()
         if teklif.gecerlilik_tarihi is not None and tarih > teklif.gecerlilik_tarihi:
             raise IslemYapilamazError(
                 f"{teklif_no}: teklifin geçerlilik süresi "
@@ -2353,15 +2061,15 @@ class SatinAlmaServisi:
             IslemYapilamazError: Sipariş iptal edilmişse ya da TASLAK
                 değilse (3b).
         """
-        simdi = self.saat()
-        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="3a")
+        simdi = self._veri.saat()
+        siparis = self._veri.kayit_bul(self._veri.siparisler, siparis_no, kod="3a")
         if siparis.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{siparis_no}: sipariş iptal edilmiş, onaylanamaz",
                 kod="3b",
             )
         siparis.durum_degistir(SiparisDurumu.ONAYLANDI)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def siparis_bul(self, siparis_no: str) -> Siparis:
         """Siparişi numarasıyla bulur ve döndürür; hiçbir şeyi değiştirmez.
@@ -2378,7 +2086,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Numara yoksa (27a).
         """
-        return self._kayit_bul(self.siparisler, siparis_no, kod="27a")
+        return self._veri.kayit_bul(self._veri.siparisler, siparis_no, kod="27a")
 
     def mal_kabul_bul(self, mal_kabul_no: str) -> MalKabul:
         """Mal kabulü numarasıyla bulur ve döndürür (E112).
@@ -2392,7 +2100,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Numara yoksa (27b).
         """
-        return self._kayit_bul(self.mal_kabuller, mal_kabul_no, kod="27b")
+        return self._veri.kayit_bul(self._veri.mal_kabuller, mal_kabul_no, kod="27b")
 
     def fatura_bul(self, fatura_no: str) -> Fatura:
         """Faturayı numarasıyla bulur ve döndürür (E112).
@@ -2406,7 +2114,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Numara yoksa (27c).
         """
-        return self._kayit_bul(self.faturalar, fatura_no, kod="27c")
+        return self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="27c")
 
     def tedarikcileri_listele(self) -> list[Tedarikci]:
         """Bütün tedarikçileri kayıt sırasıyla verir (E112).
@@ -2416,7 +2124,7 @@ class SatinAlmaServisi:
         Returns:
             Tedarikci listesi; tedarikçi yoksa boş liste.
         """
-        return list(self.tedarikciler.values())
+        return list(self._veri.tedarikciler.values())
 
     def _mal_kabul_yapilabilir_siparis(self, siparis_no: str) -> Siparis:
         """Mal kabulü yapılacak siparişi bulur; uygun değilse durdurur.
@@ -2426,7 +2134,7 @@ class SatinAlmaServisi:
             IslemYapilamazError: Sipariş iptal edilmiş ya da onaylı değilse
                 (4b); siparişin aktif mal kabulü zaten varsa (4c).
         """
-        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="4a")
+        siparis = self._veri.kayit_bul(self._veri.siparisler, siparis_no, kod="4a")
         if siparis.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{siparis_no}: sipariş iptal edilmiş, mal kabul yapılamaz",
@@ -2437,7 +2145,7 @@ class SatinAlmaServisi:
                 f"{siparis_no}: sipariş onaylı değil, mal kabul yapılamaz",
                 kod="4b",
             )
-        if self._aktif_mal_kabuller(siparis_no):
+        if self._veri.aktif_mal_kabuller(siparis_no):
             raise IslemYapilamazError(
                 f"{siparis_no}: siparişin iptal edilmemiş bir mal kabulü zaten var",
                 kod="4c",
@@ -2533,7 +2241,7 @@ class SatinAlmaServisi:
             Eşleştirilen fatura numaraları; yoksa boş liste.
         """
         eslesen_faturalar = []
-        for fatura in self.faturalar.values():
+        for fatura in self._veri.faturalar.values():
             if (
                 fatura.durum == FaturaDurumu.ESLESME_BEKLIYOR
                 and not fatura.iptal_bilgisi.iptal_edildi
@@ -2588,16 +2296,16 @@ class SatinAlmaServisi:
                 irsaliye tarihi kayıt tarihinden ya da bugünden ileriyse (4j),
                 kayıt tarihi siparişten önceyse (4k).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         siparis = self._mal_kabul_yapilabilir_siparis(siparis_no)
         if tarih is None:
             tarih = yerel_gun(simdi)
         if belge_tarihi is None:
             belge_tarihi = tarih
-        _belge_tarihini_dogrula(
+        belge_tarihini_dogrula(
             belge_tarihi, tarih, yerel_gun(simdi), "İrsaliye tarihi", kod="4j"
         )
-        _siparisten_once_olamaz(tarih, siparis, kod="4k")
+        siparisten_once_olamaz(tarih, siparis, kod="4k")
 
         siparis_kalemleri = {}
         for siparis_kalemi in siparis.siparis_kalemleri:
@@ -2642,7 +2350,7 @@ class SatinAlmaServisi:
                 kod="4g",
             )
 
-        mal_kabul_no = self._numara_ver(ONEKLER["mal_kabul"])
+        mal_kabul_no = self._veri.numara_ver(ONEKLER["mal_kabul"])
         mal_kabul = MalKabul(
             mal_kabul_no=mal_kabul_no,
             siparis_no=siparis_no,
@@ -2653,8 +2361,8 @@ class SatinAlmaServisi:
             irsaliye_no=irsaliye_no,
             olusturma_zamani=simdi,
         )
-        self.mal_kabuller[mal_kabul_no] = mal_kabul
-        self._kaydet(simdi)
+        self._veri.mal_kabuller[mal_kabul_no] = mal_kabul
+        self._veri.kaydet(simdi)
 
         return MalKabulSonucu(
             mal_kabul=mal_kabul,
@@ -2669,7 +2377,7 @@ class SatinAlmaServisi:
             KayitBulunamadiError: Sipariş yoksa (5a).
             IslemYapilamazError: Sipariş iptal edilmiş ya da onaylı değilse (5b).
         """
-        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="5a")
+        siparis = self._veri.kayit_bul(self._veri.siparisler, siparis_no, kod="5a")
         if siparis.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{siparis_no}: sipariş iptal edilmiş, fatura kaydedilemez",
@@ -2693,14 +2401,14 @@ class SatinAlmaServisi:
             IslemYapilamazError: Aynı tedarikçinin aynı numaralı aktif
                 faturası varsa (14a); siparişin aktif faturası varsa (5c).
         """
-        for fatura in self.faturalar.values():
+        for fatura in self._veri.faturalar.values():
             if (
                 fatura.durum == FaturaDurumu.REDDEDILDI
                 or fatura.iptal_bilgisi.iptal_edildi
             ):
                 continue
-            faturanin_siparisi = self._kayit_bul(
-                self.siparisler, fatura.siparis_no, kod="26c"
+            faturanin_siparisi = self._veri.kayit_bul(
+                self._veri.siparisler, fatura.siparis_no, kod="26c"
             )
             if (
                 faturanin_siparisi.tedarikci_kodu == siparis.tedarikci_kodu
@@ -2791,7 +2499,9 @@ class SatinAlmaServisi:
         beyan = kalem.get("faturadaki_malzeme_kodu")
         if beyan is None or not str(beyan).strip():
             return None
-        malzeme = self._kayit_bul(self.malzemeler, str(beyan).strip().upper(), kod="5o")
+        malzeme = self._veri.kayit_bul(
+            self._veri.malzemeler, str(beyan).strip().upper(), kod="5o"
+        )
         return malzeme.malzeme_kodu
 
     def _fatura_kalemini_dogrula(
@@ -2886,7 +2596,7 @@ class SatinAlmaServisi:
                 bugünden ileriyse (5j), vade günü 0 ile AZAMI_VADE_GUN
                 arasında değilse (5k), kayıt tarihi siparişten önceyse (5l).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         siparis = self._faturalanabilir_siparis(siparis_no)
         self._tedarikci_kullanilabilir(
             siparis.tedarikci_kodu, (TedarikciDurumu.BLOKE,), "5m"
@@ -2902,10 +2612,10 @@ class SatinAlmaServisi:
 
         if tarih is None:
             tarih = yerel_gun(simdi)
-        _belge_tarihini_dogrula(
+        belge_tarihini_dogrula(
             belge_tarihi, tarih, yerel_gun(simdi), "Fatura tarihi", kod="5j"
         )
-        _siparisten_once_olamaz(tarih, siparis, kod="5l")
+        siparisten_once_olamaz(tarih, siparis, kod="5l")
         if vade_gun is None:
             vade_gun = self.fatura_vadesi(siparis.siparis_no)
         if not 0 <= vade_gun <= AZAMI_VADE_GUN:
@@ -2920,7 +2630,7 @@ class SatinAlmaServisi:
             )
         fatura_kalemleri = self._fatura_kalemlerini_kur(siparis, kalemler)
 
-        fatura_no = self._numara_ver(ONEKLER["fatura"])
+        fatura_no = self._veri.numara_ver(ONEKLER["fatura"])
         fatura = Fatura(
             fatura_no=fatura_no,
             tedarikci_fatura_no=tedarikci_fatura_no,
@@ -2932,12 +2642,12 @@ class SatinAlmaServisi:
             olusturma_zamani=simdi,
             tedarikci_vkn=tedarikci_vkn,
         )
-        self.faturalar[fatura_no] = fatura
+        self._veri.faturalar[fatura_no] = fatura
 
-        if self._aktif_mal_kabuller(siparis_no):
+        if self._veri.aktif_mal_kabuller(siparis_no):
             self.eslestir(fatura_no, simdi=simdi)
         else:
-            self._kaydet(simdi)
+            self._veri.kaydet(simdi)
         return fatura
 
     def _eslestirme_sonucu_hesapla(self, fatura: Fatura) -> EslestirmeSonucu:
@@ -2954,7 +2664,9 @@ class SatinAlmaServisi:
         Returns:
             EslestirmeSonucu.
         """
-        siparis_bul = self._kayit_bul(self.siparisler, fatura.siparis_no, kod="26c")
+        siparis_bul = self._veri.kayit_bul(
+            self._veri.siparisler, fatura.siparis_no, kod="26c"
+        )
         kabul_toplamlari = {}
         faturalanan_toplamlar = {}
 
@@ -2962,14 +2674,14 @@ class SatinAlmaServisi:
             kabul_toplamlari[kalem.siparis_kalem_no] = Decimal("0")
             faturalanan_toplamlar[kalem.siparis_kalem_no] = Decimal("0")
 
-        for mal_kabul in self._aktif_mal_kabuller(fatura.siparis_no):
+        for mal_kabul in self._veri.aktif_mal_kabuller(fatura.siparis_no):
             for mal_kabul_kalemi in mal_kabul.mal_kabul_kalemleri:
                 if mal_kabul_kalemi.siparis_kalem_no in kabul_toplamlari:
                     kabul_toplamlari[mal_kabul_kalemi.siparis_kalem_no] += (
                         mal_kabul_kalemi.kabul_edilen_miktar
                     )
 
-        for diger_fatura in self.faturalar.values():
+        for diger_fatura in self._veri.faturalar.values():
             if (
                 diger_fatura.siparis_no == fatura.siparis_no
                 and not diger_fatura.iptal_bilgisi.iptal_edildi
@@ -3017,8 +2729,8 @@ class SatinAlmaServisi:
             GecersizGirisError: Dağıtım fatura miktarını tutmazsa (6c).
         """
         if simdi is None:
-            simdi = self.saat()
-        fatura = self._kayit_bul(self.faturalar, fatura_no, kod="6a")
+            simdi = self._veri.saat()
+        fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="6a")
         if fatura.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{fatura_no}: fatura iptal edilmiş, eşleştirilemez",
@@ -3029,7 +2741,7 @@ class SatinAlmaServisi:
                 f"{fatura_no}: fatura eşleşme beklemiyor (şu an {fatura.durum})",
                 kod="6b",
             )
-        aktif_mal_kabuller = self._aktif_mal_kabuller(fatura.siparis_no)
+        aktif_mal_kabuller = self._veri.aktif_mal_kabuller(fatura.siparis_no)
         if not aktif_mal_kabuller:
             raise IslemYapilamazError(
                 f"{fatura_no}: siparişin mal kabulü yok; fatura mal gelince "
@@ -3050,7 +2762,7 @@ class SatinAlmaServisi:
             )
         fatura.durum_degistir(sonuc.durum())
         fatura.bloke_neden_kodlari = sonuc.neden_kodlari()
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
         return sonuc
 
     def serbest_birak(
@@ -3076,17 +2788,17 @@ class SatinAlmaServisi:
             IslemYapilamazError: Fatura BLOKE değilse (7b).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
-        fatura = self._kayit_bul(self.faturalar, fatura_no, kod="7a")
+        fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="7a")
         if fatura.durum != FaturaDurumu.BLOKE:
             raise IslemYapilamazError(
                 f"{fatura_no}: sadece BLOKE fatura serbest bırakılabilir "
                 f"(şu an {fatura.durum})",
                 kod="7b",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=KARAR_GEREKCELERI["SERBEST"],
@@ -3096,7 +2808,7 @@ class SatinAlmaServisi:
         fatura.karar_gerekcesi = gerekce
         fatura.karar_notu = notu
         fatura.karar_tarihi = tarih
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def reddet(
         self,
@@ -3123,17 +2835,17 @@ class SatinAlmaServisi:
                 değilse (7b).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
-        fatura = self._kayit_bul(self.faturalar, fatura_no, kod="7a")
+        fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="7a")
         if fatura.durum not in (FaturaDurumu.BLOKE, FaturaDurumu.ESLESME_BEKLIYOR):
             raise IslemYapilamazError(
                 f"{fatura_no}: sadece BLOKE ya da ESLESME_BEKLIYOR fatura "
                 f"reddedilebilir (şu an {fatura.durum})",
                 kod="7b",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=KARAR_GEREKCELERI["REDDEDILDI"],
@@ -3143,7 +2855,7 @@ class SatinAlmaServisi:
         fatura.karar_gerekcesi = gerekce
         fatura.karar_notu = notu
         fatura.karar_tarihi = tarih
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def fatura_iptal_et(
         self,
@@ -3171,10 +2883,10 @@ class SatinAlmaServisi:
                 ödemesi varsa (9c).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
-        fatura = self._kayit_bul(self.faturalar, fatura_no, kod="9a")
+        fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="9a")
         if fatura.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{fatura_no}: fatura zaten iptal edilmiş",
@@ -3185,14 +2897,14 @@ class SatinAlmaServisi:
                 f"{fatura_no}: faturanın aktif ödemesi var, önce ödemeyi iptal edin",
                 kod="9c",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=IPTAL_GEREKCELERI["FATURA"],
             kod="12a",
         )
         fatura.iptal_bilgisi.iptal_et(gerekce, notu, tarih)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def mal_kabul_iptal_et(
         self,
@@ -3220,16 +2932,18 @@ class SatinAlmaServisi:
                 fatura varsa (8c), karantina kararı varsa (8d).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
-        mal_kabul = self._kayit_bul(self.mal_kabuller, mal_kabul_no, kod="8a")
+        mal_kabul = self._veri.kayit_bul(
+            self._veri.mal_kabuller, mal_kabul_no, kod="8a"
+        )
         if mal_kabul.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{mal_kabul_no}: mal kabul zaten iptal edilmiş",
                 kod="8b",
             )
-        for fatura in self.faturalar.values():
+        for fatura in self._veri.faturalar.values():
             if (
                 fatura.durum == FaturaDurumu.REDDEDILDI
                 or fatura.iptal_bilgisi.iptal_edildi
@@ -3244,21 +2958,21 @@ class SatinAlmaServisi:
                             f"iptal edin",
                             kod="8c",
                         )
-        for karar in self.karantina_kararlari:
+        for karar in self._veri.karantina_kararlari:
             if karar.mal_kabul_no == mal_kabul_no:
                 raise IslemYapilamazError(
                     f"{mal_kabul_no}: mal kabulün {karar.mal_kabul_kalem_no}. "
                     f"kalemine karantina kararı verilmiş, iptal edilemez",
                     kod="8d",
                 )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=IPTAL_GEREKCELERI["MAL_KABUL"],
             kod="12a",
         )
         mal_kabul.iptal_bilgisi.iptal_et(gerekce, notu, tarih)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def siparis_iptal_et(
         self,
@@ -3286,22 +3000,22 @@ class SatinAlmaServisi:
                 kabulü ya da aktif faturası varsa (11c).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
-        siparis = self._kayit_bul(self.siparisler, siparis_no, kod="11a")
+        siparis = self._veri.kayit_bul(self._veri.siparisler, siparis_no, kod="11a")
         if siparis.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{siparis_no}: sipariş zaten iptal edilmiş",
                 kod="11b",
             )
-        if self._aktif_mal_kabuller(siparis_no):
+        if self._veri.aktif_mal_kabuller(siparis_no):
             raise IslemYapilamazError(
                 f"{siparis_no}: siparişin iptal edilmemiş mal kabulü var, "
                 f"önce mal kabulü iptal edin",
                 kod="11c",
             )
-        for fatura in self.faturalar.values():
+        for fatura in self._veri.faturalar.values():
             if (
                 fatura.durum == FaturaDurumu.REDDEDILDI
                 or fatura.iptal_bilgisi.iptal_edildi
@@ -3313,14 +3027,14 @@ class SatinAlmaServisi:
                     f"({fatura.fatura_no}), önce faturayı iptal edin",
                     kod="11c",
                 )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=IPTAL_GEREKCELERI["SIPARIS"],
             kod="12a",
         )
         siparis.iptal_bilgisi.iptal_et(gerekce, notu, tarih)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def karantina_karari_ver(
         self,
@@ -3359,10 +3073,12 @@ class SatinAlmaServisi:
                 kalandan fazlaysa, gerekçe geçersizse ya da DIGER notsuzsa
                 (15c, E116).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
-        mal_kabul = self._kayit_bul(self.mal_kabuller, mal_kabul_no, kod="15a")
+        mal_kabul = self._veri.kayit_bul(
+            self._veri.mal_kabuller, mal_kabul_no, kod="15a"
+        )
         if mal_kabul.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
                 f"{mal_kabul_no}: mal kabul iptal edilmiş, karar verilemez",
@@ -3400,7 +3116,7 @@ class SatinAlmaServisi:
                 f"fazla olmamalı; girilen: {miktar}",
                 kod="15c",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=KARANTINA_KARAR_GEREKCELERI[karar],
@@ -3417,8 +3133,8 @@ class SatinAlmaServisi:
             karar_notu=notu,
             olusturma_zamani=simdi,
         )
-        self.karantina_kararlari.append(karantina_karari)
-        self._kaydet(simdi)
+        self._veri.karantina_kararlari.append(karantina_karari)
+        self._veri.kaydet(simdi)
         return karantina_karari
 
     def _faturaya_odenen(self, fatura_no: str) -> Decimal:
@@ -3434,7 +3150,7 @@ class SatinAlmaServisi:
             Ödenen toplam (Decimal); ödeme yoksa Decimal("0").
         """
         odenen = Decimal("0")
-        for odeme in self.odemeler.values():
+        for odeme in self._veri.odemeler.values():
             if odeme.iptal_bilgisi.iptal_edildi:
                 continue
             for odeme_kalemi in odeme.odeme_kalemleri:
@@ -3492,7 +3208,7 @@ class SatinAlmaServisi:
                 f"{fatura_no}: aynı fatura ödemede iki kez girilmiş",
                 kod="23e",
             )
-        fatura = self._kayit_bul(self.faturalar, fatura_no, kod="23a")
+        fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="23a")
         if fatura.iptal_bilgisi.iptal_edildi or fatura.durum not in (
             FaturaDurumu.ONAYLANDI,
             FaturaDurumu.SERBEST,
@@ -3502,8 +3218,8 @@ class SatinAlmaServisi:
                 f"SERBEST fatura ödenir (şu an {fatura.durum})",
                 kod="23c",
             )
-        fatura_tedarikcisi = self._kayit_bul(
-            self.siparisler, fatura.siparis_no, kod="26c"
+        fatura_tedarikcisi = self._veri.kayit_bul(
+            self._veri.siparisler, fatura.siparis_no, kod="26c"
         ).tedarikci_kodu
         if fatura_tedarikcisi != tedarikci_kodu:
             raise IslemYapilamazError(
@@ -3553,8 +3269,8 @@ class SatinAlmaServisi:
             IslemYapilamazError: Fatura iptal edilmişse ya da ONAYLANDI /
                 SERBEST değilse (23c, O1); başka tedarikçininse (23d, O2).
         """
-        simdi = self.saat()
-        self._kayit_bul(self.tedarikciler, tedarikci_kodu, kod="23a")
+        simdi = self._veri.saat()
+        self._veri.kayit_bul(self._veri.tedarikciler, tedarikci_kodu, kod="23a")
         if not kalemler:
             raise GecersizGirisError("Ödemede en az bir kalem olmalı", kod="23b")
         if odeme_yontemi not in ODEME_YONTEMLERI:
@@ -3585,7 +3301,7 @@ class SatinAlmaServisi:
             )
             kalem_no += KALEM_NO_ARTISI
 
-        odeme_no = self._numara_ver(ONEKLER["odeme"])
+        odeme_no = self._veri.numara_ver(ONEKLER["odeme"])
         yeni_odeme = Odeme(
             odeme_no=odeme_no,
             tedarikci_kodu=tedarikci_kodu,
@@ -3595,8 +3311,8 @@ class SatinAlmaServisi:
             odeme_notu=odeme_notu,
             olusturma_zamani=simdi,
         )
-        self.odemeler[odeme_no] = yeni_odeme
-        self._kaydet(simdi)
+        self._veri.odemeler[odeme_no] = yeni_odeme
+        self._veri.kaydet(simdi)
         return yeni_odeme
 
     def odeme_bul(self, odeme_no: str) -> Odeme:
@@ -3611,7 +3327,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Numara yoksa (24a).
         """
-        return self._kayit_bul(self.odemeler, odeme_no, kod="24a")
+        return self._veri.kayit_bul(self._veri.odemeler, odeme_no, kod="24a")
 
     def odeme_iptal_et(
         self,
@@ -3636,7 +3352,7 @@ class SatinAlmaServisi:
             IslemYapilamazError: Ödeme zaten iptal edilmişse (24b).
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
-        simdi = self.saat()
+        simdi = self._veri.saat()
         if tarih is None:
             tarih = yerel_gun(simdi)
         odeme = self.odeme_bul(odeme_no)
@@ -3645,14 +3361,14 @@ class SatinAlmaServisi:
                 f"{odeme_no}: ödeme zaten iptal edilmiş",
                 kod="24b",
             )
-        self._gerekceyi_dogrula(
+        gerekceyi_dogrula(
             gerekce=gerekce,
             notu=notu,
             gecerli_gerekceler=IPTAL_GEREKCELERI["ODEME"],
             kod="12a",
         )
         odeme.iptal_bilgisi.iptal_et(gerekce, notu, tarih)
-        self._kaydet(simdi)
+        self._veri.kaydet(simdi)
 
     def odeme_bekleyen_faturalari_listele(self) -> list[Fatura]:
         """Kalan borcu olan ödenebilir faturalar (ilke 10, O6).
@@ -3664,7 +3380,7 @@ class SatinAlmaServisi:
             Fatura listesi; yoksa boş.
         """
         bekleyenler = []
-        for fatura in self.faturalar.values():
+        for fatura in self._veri.faturalar.values():
             if fatura.iptal_bilgisi.iptal_edildi:
                 continue
             if fatura.durum not in (FaturaDurumu.ONAYLANDI, FaturaDurumu.SERBEST):
@@ -3682,7 +3398,7 @@ class SatinAlmaServisi:
         Returns:
             YaslandirmaSatiri listesi; ödeme bekleyen fatura yoksa boş.
         """
-        bugun = self.bugun()
+        bugun = self._veri.bugun()
         satirlar = []
         for fatura in self.odeme_bekleyen_faturalari_listele():
             vade_tarihi = fatura.vade_tarihi()
@@ -3723,7 +3439,7 @@ class SatinAlmaServisi:
             IslemYapilamazError: Fatura eşleşmemiş, reddedilmiş ya da iptal
                 edilmişse (16b).
         """
-        fatura = self._kayit_bul(self.faturalar, fatura_no, kod="16a")
+        fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="16a")
         if fatura.iptal_bilgisi.iptal_edildi or fatura.durum not in (
             FaturaDurumu.BLOKE,
             FaturaDurumu.ONAYLANDI,
@@ -3743,7 +3459,7 @@ class SatinAlmaServisi:
             ESLESME_BEKLIYOR ve iptal edilmemiş Fatura listesi; yoksa boş.
         """
         bekleyenler = []
-        for fatura in self.faturalar.values():
+        for fatura in self._veri.faturalar.values():
             if (
                 fatura.durum == FaturaDurumu.ESLESME_BEKLIYOR
                 and not fatura.iptal_bilgisi.iptal_edildi
@@ -3758,7 +3474,7 @@ class SatinAlmaServisi:
             BLOKE ve iptal edilmemiş Fatura listesi; yoksa boş.
         """
         blokeler = []
-        for fatura in self.faturalar.values():
+        for fatura in self._veri.faturalar.values():
             if (
                 fatura.durum == FaturaDurumu.BLOKE
                 and not fatura.iptal_bilgisi.iptal_edildi
@@ -3773,7 +3489,7 @@ class SatinAlmaServisi:
             Karar miktarlarının toplamı; karar yoksa 0.
         """
         karar_toplami = Decimal("0")
-        for karar in self.karantina_kararlari:
+        for karar in self._veri.karantina_kararlari:
             if (
                 karar.mal_kabul_no == mal_kabul_no
                 and karar.mal_kabul_kalem_no == kalem_no
@@ -3823,7 +3539,7 @@ class SatinAlmaServisi:
             KarantinaSatiri listesi; yoksa boş.
         """
         satirlar = []
-        for mal_kabul in self.mal_kabuller.values():
+        for mal_kabul in self._veri.mal_kabuller.values():
             if mal_kabul.iptal_bilgisi.iptal_edildi:
                 continue
             for kalem in mal_kabul.mal_kabul_kalemleri:

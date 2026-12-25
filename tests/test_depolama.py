@@ -222,7 +222,7 @@ def test_kayit_hatasinda_bellek_dosyadan_geri_yuklenir(servis, monkeypatch):
         """Disk dolu taklidi: her çağrıda 10b atar."""
         raise DepolamaError("Kaydedilemedi: disk dolu (test)", kod="10b")
 
-    monkeypatch.setattr("satin_alma.servis.kaydet", sahte_kaydet)
+    monkeypatch.setattr("satin_alma.servisler.ortak_veri.kaydet", sahte_kaydet)
 
     with pytest.raises(DepolamaError) as hata_bilgisi:
         servis.siparis_ac(
