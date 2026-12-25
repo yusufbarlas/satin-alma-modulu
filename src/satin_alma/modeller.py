@@ -498,17 +498,6 @@ class MalKabulKalemi:
             toplam += karantina.miktar
         return toplam
 
-    def kapida_red_miktari(self) -> Decimal:
-        """Kapıda reddedilen toplam miktar (bütün nedenler).
-
-        Returns:
-            Decimal, ör. 2 YANLIS_URUN + 2 ASIRI_TESLIMAT → Decimal("4").
-        """
-        toplam = Decimal("0")
-        for red in self.kapida_redler:
-            toplam += red.miktar
-        return toplam
-
 
 @dataclass
 class MalKabul:

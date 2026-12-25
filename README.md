@@ -256,6 +256,7 @@ Aynı kontroller her push'ta ve her PR'da GitHub Actions'ta Python 3.11 ve 3.15 
 | `test_listeler.py` | Bekleyen faturalar, karantinadaki mal | 2 |
 | `test_depolama.py` | Kaydet / yükle, veri sürümü dönüşümü, güvenli yazma, kayıt hatasında geri yükleme, bozuk dosya | 12 |
 | `test_olaylar.py` | Denetim izi: olay kaydına yazılanlar | 2 |
+| `test_mimari.py` | Büyüme bekçisi: bir sınıf 20 açık metodu, bir dosya 800 satırı geçerse kırmızı olur | 2 |
 | `test_ana.py` | Menü: klavye girişi taklit edilir, ekran çıktısı ve kaydedilen veri kontrol edilir | 12 |
 
 Ortak test verisi ve yardımcılar `tests/conftest.py`'de (pytest fixture'ları). Toplam 107 test.
@@ -284,14 +285,27 @@ satin-alma-modulu/
 │   ├── eslestirme.py           # eşleştirme kuralları ve fazla teslimatın üç kova hesabı
 │   ├── depolama.py             # JSON'a güvenli kaydetme, yükleme, veri sürümü dönüşümü
 │   ├── olaylar.py              # denetim izi: durum değişikliklerini bulur, olaylar.jsonl'a yazar
-│   ├── servis.py               # iş akışı: SatinAlmaServisi (belgeler arası kurallar burada)
+│   ├── servis.py               # tek giriş kapısı (cephe): SatinAlmaServisi işi ilgili servise yönlendirir
+│   ├── servisler/              # iş kuralları, konu konu
+│   │   ├── ortak_veri.py           # bellekteki belgeler, kaydetme, numara verme, saat
+│   │   ├── ortak_kurallar.py       # birden çok konunun kullandığı kontroller
+│   │   ├── kalem_kurallari.py      # talep, teklif ve siparişin ortak kalem kontrolleri
+│   │   ├── tedarikci_servisi.py    # tedarikçi kartı
+│   │   ├── malzeme_servisi.py      # malzeme kartı
+│   │   ├── talep_servisi.py        # talep, onay, red
+│   │   ├── teklif_servisi.py       # teklif
+│   │   ├── siparis_servisi.py      # sipariş
+│   │   ├── eslestirme_servisi.py   # faturayı sipariş ve mal kabulle eşleştirir
+│   │   ├── mal_kabul_servisi.py    # mal kabul, karantina
+│   │   ├── fatura_servisi.py       # fatura, kararları, borç takibi
+│   │   └── odeme_servisi.py        # ödeme
 │   └── ana.py                  # terminal menüsü (kullanıcıyla konuşan tek dosya)
 ├── tests/                      # conftest.py + konu konu 10 test dosyası
 ├── docs/                       # menüden elle test kayıtları
 └── .github/                    # CI workflow'u ve PR şablonu
 ```
 
-Bağımlılık yönü tek: üstteki katman alttakini kullanır, tersi olmaz (`ana` → `servis` → `eslestirme`,
+Bağımlılık yönü tek: üstteki katman alttakini kullanır, tersi olmaz (`ana` → `servis` → `servisler` → `eslestirme`,
 `depolama`, `olaylar` → `modeller` → `para`, `hatalar`, `ayarlar`).
 
 ## Gerçek ERP'den farklar

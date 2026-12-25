@@ -70,7 +70,7 @@ def test_kayit_hata_verince_olay_yazilmaz(servis, tmp_path, monkeypatch):
         """Disk dolu taklidi: her çağrıda 10b atar."""
         raise DepolamaError("Kaydedilemedi: disk dolu (test)", kod="10b")
 
-    monkeypatch.setattr("satin_alma.servis.kaydet", sahte_kaydet)
+    monkeypatch.setattr("satin_alma.servisler.ortak_veri.kaydet", sahte_kaydet)
     with pytest.raises(DepolamaError):
         servis.tedarikci_ekle("Yeni Tedarikçi", vkn="10000000146")
     assert olay_dosyasi.read_text(encoding="utf-8") == onceki_satirlar

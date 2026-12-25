@@ -209,7 +209,7 @@ def test_kayit_hatasinda_bellek_dosyadan_geri_yuklenir(servis, monkeypatch):
     """B4 — kayıt hata verince bellek dosyadan geri yüklenir: 10b.
 
     Diske yazma sahte kaydet ile bozulur (disk dolu taklidi). Sipariş
-    açılırken _kaydet hatayı yakalar, belleği dosyadan yeniden yükler ve
+    açılırken OrtakVeri.kaydet hatayı yakalar, belleği dosyadan yeniden yükler ve
     hatayı iletir: bellekte hayalet sipariş ya da artmış sayaç kalmaz.
     Sahte kaldırılınca açılan sipariş yine SAS-0006 alır (numara boşa
     gitmez).
@@ -222,7 +222,7 @@ def test_kayit_hatasinda_bellek_dosyadan_geri_yuklenir(servis, monkeypatch):
         """Disk dolu taklidi: her çağrıda 10b atar."""
         raise DepolamaError("Kaydedilemedi: disk dolu (test)", kod="10b")
 
-    monkeypatch.setattr("satin_alma.servis.kaydet", sahte_kaydet)
+    monkeypatch.setattr("satin_alma.servisler.ortak_veri.kaydet", sahte_kaydet)
 
     with pytest.raises(DepolamaError) as hata_bilgisi:
         servis.siparis_ac(
