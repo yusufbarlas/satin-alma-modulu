@@ -130,6 +130,39 @@ def gecisi_dogrula(
 
 
 @dataclass
+class OzelTolerans:
+    """Tedarikçi ya da malzeme kartındaki isteğe bağlı tolerans (v2b Malzeme).
+
+    Sipariş açılırken kategorinin genel toleransıyla birlikte
+    değerlendirilir (eslestirme.gecerli_siniri_bul, E44); sonuç kalemin
+    ToleransKopyasi'na yazılır. None = bu kart o alana karışmaz; 0 = hiç
+    fark kabul edilmez. Yüzde alanları yüzde olarak tutulur (10 = %10).
+
+    Attributes:
+        fazla_teslimat_yuzde: Fazla teslimat toleransı, yüzde.
+        fazla_teslimat_tl: Fazla teslimat toleransı, TL tavanı.
+        asiri_sinir_yuzde: Aşırı teslimat sınırı, yüzde.
+        asiri_sinir_tl: Aşırı teslimat sınırı, TL tavanı.
+        fiyat_ust_yuzde: Fiyat üst sınırı, yüzde.
+        fiyat_ust_tl: Fiyat üst sınırı, TL tavanı.
+        fiyat_alt_yuzde: Fiyat alt sınırı, yüzde.
+        fiyat_alt_tl: Fiyat alt sınırı, TL tavanı.
+        anlasma_notu: Genelden gevşek değerin dayanağı, ör. "2026
+            sözleşmesi, madde 4"; None ise gevşek değerler sayılmaz.
+    """
+
+    fazla_teslimat_yuzde: Decimal | None = None
+    fazla_teslimat_tl: Decimal | None = None
+    asiri_sinir_yuzde: Decimal | None = None
+    asiri_sinir_tl: Decimal | None = None
+    fiyat_ust_yuzde: Decimal | None = None
+    fiyat_ust_tl: Decimal | None = None
+    fiyat_alt_yuzde: Decimal | None = None
+    fiyat_alt_tl: Decimal | None = None
+    anlasma_notu: str | None = None
+
+
+@dataclass
 class IrtibatKisisi:
     """Tedarikçideki irtibat kişisi; kartın içinde liste (has-a, B1 OCPR).
 
@@ -169,6 +202,7 @@ class Tedarikci:
             (TEDARIKCI_DURUM_GEREKCELERI), ör. "KALITE_SORUNU"; SAP'de
             satıcı kartındaki bloke nedeni. Değişikliğin zamanı olaylarda.
         durum_notu: Gerekçe açıklaması; DIGER seçildiyse zorunlu.
+        ozel_tolerans: Bu tedarikçiye özel tolerans; boş = kategori geçerli.
     """
 
     tedarikci_kodu: str
@@ -181,6 +215,7 @@ class Tedarikci:
     irtibat_kisileri: list[IrtibatKisisi] = field(default_factory=list)
     durum_gerekcesi: str | None = None
     durum_notu: str | None = None
+    ozel_tolerans: OzelTolerans = field(default_factory=OzelTolerans)
 
     def durum_degistir(self, yeni_durum: TedarikciDurumu) -> None:
         """Durumu TEDARIKCI_DURUM_GECISLERI'ndeki izinli geçişe göre değiştirir.
@@ -193,6 +228,38 @@ class Tedarikci:
             self.tedarikci_kodu, self.durum, yeni_durum, TEDARIKCI_DURUM_GECISLERI
         )
         self.durum = yeni_durum
+
+
+@dataclass
+class Malzeme:
+    """Malzeme ana verisi (malzeme kartı; SAP MATNR, B1 OITM).
+
+    Talep, teklif ve sipariş kalemi malzeme kodunu taşır; ad, birim,
+    kategori, miktar tavanı ve dönüşüm katsayısı kalem açılırken karttan
+    kopyalanır (E158). Belge değil, ana veridir; kayit_tarihi yoktur.
+
+    Attributes:
+        malzeme_kodu: Sistemin verdiği kod, ör. "MLZ-0001".
+        malzeme_adi: Kısa ad, ör. "A4 Fotokopi Kağıdı".
+        temel_birim: Stok ve dönüşüm birimi, ör. "adet"; küçük harf.
+        kategori: SARF ya da STRATEJIK; tolerans buna göre seçilir.
+        olusturma_zamani: Sistemin kaydı oluşturduğu an (UTC, zaman
+            dilimli); eski kayıtlarda None = bilinmiyor (E155).
+        miktar_tavani: Fazla teslimat toleransına adet tavanı; None = yok
+            (E48); kaleme kopyalanır.
+        birim_donusumleri: Ek birim → kaç temel birim, ör.
+            {"koli": Decimal("12")}; boş başlar.
+        ozel_tolerans: Bu malzemeye özel tolerans; boş = kategori geçerli.
+    """
+
+    malzeme_kodu: str
+    malzeme_adi: str
+    temel_birim: str
+    kategori: Kategori
+    olusturma_zamani: datetime | None = None
+    miktar_tavani: Decimal | None = None
+    birim_donusumleri: dict[str, Decimal] = field(default_factory=dict)
+    ozel_tolerans: OzelTolerans = field(default_factory=OzelTolerans)
 
 
 @dataclass
@@ -291,6 +358,9 @@ class SiparisKalemi:
         talep_kalem_no: Bağlı talep kalemi, ör. 10; talep_no ile birlikte.
         teklif_no: Bağlı teklif, ör. "TKL-0001"; teklifsiz siparişte None.
         teklif_kalem_no: Bağlı teklif kalemi, ör. 10; teklif_no ile birlikte.
+        malzeme_kodu: Malzeme kartı, ör. "MLZ-0001"; eski kalemlerde None.
+        donusum_katsayisi: 1 kalem birimi kaç temel birim (temel birimde 1);
+            eski kalemlerde None.
     """
 
     kalem_no: int
@@ -307,6 +377,8 @@ class SiparisKalemi:
     talep_kalem_no: int | None = None
     teklif_no: str | None = None
     teklif_kalem_no: int | None = None
+    malzeme_kodu: str | None = None
+    donusum_katsayisi: Decimal | None = None
 
     def tutar(self) -> Decimal:
         """Kalem tutarı: miktar × net birim fiyat; tek kez yuvarlanır (E35).
@@ -528,6 +600,8 @@ class FaturaKalemi:
         mal_kabul_dagitimi: MalKabulDagitimi listesi; bekleyen faturada [].
         iskonto_turu: "ORAN" (yüzde) ya da "TUTAR" (adet başına TL).
         iskonto_degeri: Tedarikçinin faturada yazdığı iskonto; varsayılan 0.
+        faturadaki_malzeme_kodu: Faturadaki ürünün malzeme kodu (beyan);
+            None = kontrol edilmedi. Sipariş kalemiyle karşılaştırılır.
     """
 
     kalem_no: int
@@ -537,6 +611,7 @@ class FaturaKalemi:
     mal_kabul_dagitimi: list[MalKabulDagitimi]
     iskonto_turu: IskontoTuru = IskontoTuru.ORAN
     iskonto_degeri: Decimal = Decimal("0")
+    faturadaki_malzeme_kodu: str | None = None
 
     def tutar(self) -> Decimal:
         """Kalem tutarı: miktar × net birim fiyat; tek kez yuvarlanır (E35).
@@ -685,6 +760,9 @@ class TalepKalemi:
         kategori: "SARF" ya da "STRATEJIK".
         tahmini_birim_fiyat: Tahmini birim fiyat; verilmezse None.
         istenen_teslim_tarihi: Malın istendiği gün; isteğe bağlı (E167).
+        malzeme_kodu: Malzeme kartı, ör. "MLZ-0001"; eski kalemlerde None.
+        donusum_katsayisi: 1 kalem birimi kaç temel birim; eski kalemlerde
+            None.
     """
 
     kalem_no: int
@@ -694,6 +772,8 @@ class TalepKalemi:
     kategori: Kategori
     tahmini_birim_fiyat: Decimal | None = None
     istenen_teslim_tarihi: date | None = None
+    malzeme_kodu: str | None = None
+    donusum_katsayisi: Decimal | None = None
 
 
 @dataclass
@@ -764,6 +844,9 @@ class TeklifKalemi:
         iskonto_degeri: İskonto değeri; varsayılan 0.
         talep_no: Bağlı talep, ör. "TLP-0001"; talepsiz teklifte None (K5).
         talep_kalem_no: Bağlı talep kalemi, ör. 10; talep_no ile birlikte.
+        malzeme_kodu: Malzeme kartı, ör. "MLZ-0001"; eski kalemlerde None.
+        donusum_katsayisi: 1 kalem birimi kaç temel birim; eski kalemlerde
+            None.
     """
 
     kalem_no: int
@@ -776,6 +859,8 @@ class TeklifKalemi:
     iskonto_degeri: Decimal = Decimal("0")
     talep_no: str | None = None
     talep_kalem_no: int | None = None
+    malzeme_kodu: str | None = None
+    donusum_katsayisi: Decimal | None = None
 
     def tutar(self) -> Decimal:
         """Kalem tutarı: miktar × net birim fiyat; tek kez yuvarlanır (E35).

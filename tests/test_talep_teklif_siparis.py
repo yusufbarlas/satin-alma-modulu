@@ -37,10 +37,8 @@ def test_reddedilen_taleple_teklif_acilmaz(servis):
         "Muhasebe",
         [
             {
-                "malzeme_adi": "Defter",
+                "malzeme_kodu": "MLZ-0007",
                 "miktar": Decimal("10"),
-                "birim": "adet",
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,
@@ -74,10 +72,8 @@ def test_talep_eden_bossa_talep_olusmaz(servis):
             "  ",
             [
                 {
-                    "malzeme_adi": "Defter",
+                    "malzeme_kodu": "MLZ-0007",
                     "miktar": Decimal("10"),
-                    "birim": "adet",
-                    "kategori": "SARF",
                 },
             ],
             tarih=test_tarihi,
@@ -147,10 +143,8 @@ def test_taslak_taleple_teklif_acilmaz(servis):
         "Muhasebe",
         [
             {
-                "malzeme_adi": "Defter",
+                "malzeme_kodu": "MLZ-0007",
                 "miktar": Decimal("10"),
-                "birim": "adet",
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,

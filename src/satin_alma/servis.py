@@ -6,14 +6,16 @@ veri dosyaya kaydedilir (E61).
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, TypeVar
 
 from satin_alma.ayarlar import (
     AZAMI_VADE_GUN,
+    BENZER_AD_ESIGI,
     IPTAL_GEREKCELERI,
     KALEM_NO_ARTISI,
     KARANTINA_KARAR_GEREKCELERI,
@@ -37,6 +39,7 @@ from satin_alma.depolama import kaydet, yukle
 from satin_alma.eslestirme import (
     EslestirmeSonucu,
     KovaSonucu,
+    gecerli_siniri_bul,
     kovalara_ayir,
     kurallari_uygula,
 )
@@ -56,9 +59,11 @@ from satin_alma.modeller import (
     MalKabul,
     MalKabulDagitimi,
     MalKabulKalemi,
+    Malzeme,
     NedenliMiktar,
     Odeme,
     OdemeKalemi,
+    OzelTolerans,
     Siparis,
     SiparisDurumu,
     SiparisKalemi,
@@ -194,6 +199,7 @@ BELGE_TURLERI = (
     ("mal_kabuller", "Mal kabul"),
     ("faturalar", "Fatura"),
     ("odemeler", "Ödeme"),
+    ("malzemeler", "Malzeme"),
 )
 
 
@@ -245,12 +251,24 @@ def _siparisten_once_olamaz(kayit_tarihi: date, siparis: Siparis, kod: str) -> N
 
 
 # Saat: çağrılınca zaman dilimli şu anı döndüren fonksiyon (E157).
-def _ad_anahtari(ad: str) -> str:
-    """Adı karşılaştırma anahtarına çevirir: küçük harf, sadece harf ve rakam.
+# Türkçe harfleri karşılaştırma için sade karşılıklarına çevirir.
+SADE_HARFLER = str.maketrans("ığşçöüâîû", "igscouaiu")
 
-    Örnek: "ABC Ltd." ve "abc ltd" → "abcltd" (benzer ad uyarısı, E173).
+
+def _ad_anahtari(ad: str) -> str:
+    """Adı karşılaştırma anahtarına çevirir: küçük, sade harf ve rakam.
+
+    Örnek: "ABC Ltd." → "abcltd"; "A4 KAĞIT", "a4 kagit" → "a4kagit"
+    (benzer ad uyarısı, E173). Sadece karşılaştırmada kullanılır; kartta ad
+    yazıldığı gibi kalır.
     """
-    return "".join(karakter for karakter in ad.casefold() if karakter.isalnum())
+    ad = ad.replace("İ", "i").replace("I", "i").casefold().translate(SADE_HARFLER)
+    return "".join(karakter for karakter in ad if karakter.isalnum())
+
+
+def _ad_benzerligi(ad: str, diger_ad: str) -> float:
+    """İki adın benzerliğini 0 (hiç) ile 1 (aynı) arasında verir."""
+    return SequenceMatcher(None, _ad_anahtari(ad), _ad_anahtari(diger_ad)).ratio()
 
 
 Saat = Callable[[], datetime]
@@ -338,6 +356,10 @@ class SatinAlmaServisi:
         for odeme in veri["odemeler"]:
             self.odemeler[odeme.odeme_no] = odeme
 
+        self.malzemeler: dict[str, Malzeme] = {}
+        for malzeme in veri["malzemeler"]:
+            self.malzemeler[malzeme.malzeme_kodu] = malzeme
+
         self._son_ozet = self._durum_ozeti()
 
     def _kaydet(self, simdi: datetime) -> None:
@@ -367,6 +389,7 @@ class SatinAlmaServisi:
             "talepler": list(self.talepler.values()),
             "teklifler": list(self.teklifler.values()),
             "odemeler": list(self.odemeler.values()),
+            "malzemeler": list(self.malzemeler.values()),
         }
         try:
             kaydet(veri, self.dosya_yolu)
@@ -389,6 +412,8 @@ class SatinAlmaServisi:
         ozet: DurumOzeti = {}
         for tedarikci_kodu, tedarikci in self.tedarikciler.items():
             ozet[("tedarikci", tedarikci_kodu)] = (tedarikci.durum, False)
+        for malzeme_kodu in self.malzemeler:
+            ozet[("malzeme", malzeme_kodu)] = (None, False)
         for no, talep in self.talepler.items():
             ozet[("talep", no)] = (talep.durum, talep.iptal_bilgisi.iptal_edildi)
         for no, teklif in self.teklifler.items():
@@ -571,6 +596,85 @@ class SatinAlmaServisi:
                 kalem.get("iskonto_degeri", Decimal("0")),
             )
 
+    def _kalemi_karttan_doldur(
+        self, kalem: KalemGirdisi, kalem_no: int
+    ) -> KalemGirdisi:
+        """Talepsiz kalemi malzeme kartından tamamlar (v2b Malzeme, E158).
+
+        Kalemde malzeme kodu zorunludur; ad, kategori ve dönüşüm katsayısı
+        karttan kopyalanır, elle verilmez (ajan kalemi koddan tanır). Birim
+        verilmezse temel birim; verilirse kartın temel birimi ya da dönüşüm
+        birimlerinden biri olmalıdır. Gelen sözlük değişmez; yeni sözlük
+        döner.
+
+        Args:
+            kalem: Menüden / API'den gelen kalem sözlüğü; malzeme_kodu,
+                isteğe bağlı birim.
+            kalem_no: Hata mesajı için kalemin sırası (10, 20 …).
+
+        Returns:
+            malzeme_kodu, malzeme_adi, birim, kategori, donusum_katsayisi
+            doldurulmuş yeni kalem sözlüğü.
+
+        Raises:
+            GecersizGirisError: Ad / kategori / miktar tavanı elle
+                verilmişse (2l), kod yoksa (2i), birim kartta yoksa (2k).
+            KayitBulunamadiError: Malzeme kayıtlı değilse (2j).
+        """
+        elle_verilenler = [
+            alan
+            for alan in ("malzeme_adi", "kategori", "miktar_tavani")
+            if alan in kalem
+        ]
+        if elle_verilenler:
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: {', '.join(elle_verilenler)} malzeme "
+                f"kartından gelir, ayrıca verilmez",
+                kod="2l",
+            )
+        malzeme_kodu = kalem.get("malzeme_kodu")
+        if not isinstance(malzeme_kodu, str) or not malzeme_kodu.strip():
+            raise GecersizGirisError(
+                f"Kalem {kalem_no}: malzeme kodu zorunlu", kod="2i"
+            )
+        malzeme = self._kayit_bul(
+            self.malzemeler, malzeme_kodu.strip().upper(), kod="2j"
+        )
+        birim, katsayi = self._kalem_birimi(malzeme, kalem.get("birim"), kalem_no)
+        hazir_kalem = dict(kalem)
+        hazir_kalem["malzeme_kodu"] = malzeme.malzeme_kodu
+        hazir_kalem["malzeme_adi"] = malzeme.malzeme_adi
+        hazir_kalem["birim"] = birim
+        hazir_kalem["kategori"] = malzeme.kategori
+        hazir_kalem["donusum_katsayisi"] = katsayi
+        return hazir_kalem
+
+    @staticmethod
+    def _kalem_birimi(
+        malzeme: Malzeme, birim: str | None, kalem_no: int
+    ) -> tuple[str, Decimal]:
+        """Kalemin birimini ve dönüşüm katsayısını verir.
+
+        Ör. temel birim "adet", {"koli": 12}: None → ("adet", 1);
+        "Koli" → ("koli", 12).
+
+        Raises:
+            GecersizGirisError: Birim kartta tanımlı değilse (2k).
+        """
+        if birim is None or not str(birim).strip():
+            return malzeme.temel_birim, Decimal("1")
+        birim = str(birim).strip().lower()
+        if birim == malzeme.temel_birim:
+            return birim, Decimal("1")
+        if birim in malzeme.birim_donusumleri:
+            return birim, malzeme.birim_donusumleri[birim]
+        izinli = [malzeme.temel_birim, *malzeme.birim_donusumleri]
+        raise GecersizGirisError(
+            f"Kalem {kalem_no}: {malzeme.malzeme_kodu} için birim "
+            f"{', '.join(izinli)} olabilir: {birim}",
+            kod="2k",
+        )
+
     def _kalemleri_dogrula(
         self,
         kalemler: list[KalemGirdisi],
@@ -585,10 +689,10 @@ class SatinAlmaServisi:
         metin bir değer TypeError verir.
 
         Args:
-            kalemler: Kalem sözlüklerinin listesi. Zorunlu anahtarlar:
-                malzeme_adi, miktar, birim, kategori. İsteğe bağlı:
-                fiyat (adı fiyat_alani'nda), iskonto_turu, iskonto_degeri,
-                miktar_tavani.
+            kalemler: Karttan tamamlanmış kalem sözlükleri
+                (_kalemi_karttan_doldur): malzeme_adi, miktar, birim,
+                kategori. İsteğe bağlı: fiyat (adı fiyat_alani'nda),
+                iskonto_turu, iskonto_degeri.
             fiyat_alani: Fiyatın anahtarı: siparişte ve teklifte
                 "birim_fiyat", talepte "tahmini_birim_fiyat".
             fiyat_zorunlu: True ise fiyat girilmemiş kalem 2d hatası
@@ -598,8 +702,8 @@ class SatinAlmaServisi:
             GecersizGirisError: Kalem yoksa (2b), malzeme adı ya da birim
                 boşsa (2c), miktar ya da fiyat Decimal değilse (2d, B8),
                 miktar ya da fiyat ≤ 0 ise (2e), kategori geçersizse (2f),
-                miktar tavanı negatifse (2g), iskonto geçersizse (13a,
-                para.py).
+                iskonto geçersizse (13a, para.py). 2f ve 2g v2b Malzeme'den
+                beri girişten gelmez (kategori ve tavan karttan).
         """
         if not kalemler:
             raise GecersizGirisError("En az bir kalem olmalı", kod="2b")
@@ -635,6 +739,22 @@ class SatinAlmaServisi:
                 ):
                     return siparis
         return None
+
+    @staticmethod
+    def _talepten_kopyala(
+        kalem: KalemGirdisi, talep_kalemi: TalepKalemi
+    ) -> KalemGirdisi:
+        """Talebe bağlı kalemin malzeme bilgisini talep kaleminden kopyalar (B6).
+
+        Talep sürüm 5'ten önce açıldıysa malzeme kodu None kalır.
+        """
+        hazir_kalem = dict(kalem)
+        hazir_kalem["malzeme_kodu"] = talep_kalemi.malzeme_kodu
+        hazir_kalem["malzeme_adi"] = talep_kalemi.malzeme_adi
+        hazir_kalem["birim"] = talep_kalemi.birim
+        hazir_kalem["kategori"] = talep_kalemi.kategori
+        hazir_kalem["donusum_katsayisi"] = talep_kalemi.donusum_katsayisi
+        return hazir_kalem
 
     def _bag_dogrula(
         self,
@@ -679,10 +799,11 @@ class SatinAlmaServisi:
                 "Talep bağı yarım: talep_no ve talep_kalem_no birlikte verilmeli",
                 kod=yarim_kodu,
             )
-        if "malzeme_adi" in kalem or "birim" in kalem or "kategori" in kalem:
+        kopya_alanlari = ("malzeme_kodu", "malzeme_adi", "birim", "kategori")
+        if any(alan in kalem for alan in kopya_alanlari):
             raise GecersizGirisError(
                 f"{talep_no} / {talep_kalem_no}: talebe bağlı kalemde "
-                f"malzeme, birim ve kategori talepten gelir, ayrıca "
+                f"malzeme ve birim talepten gelir, ayrıca "
                 f"verilmez",
                 kod=kopya_kodu,
             )
@@ -825,8 +946,9 @@ class SatinAlmaServisi:
         firma_adi: str | None = None,
         vkn: str | None = None,
         vade_gun: int | None = None,
+        ozel_tolerans: OzelTolerans | None = None,
     ) -> Tedarikci:
-        """Kartın ad, firma adı, VKN ve vadesini günceller (E173).
+        """Kartın ad, firma adı, VKN, vade ve özel toleransını günceller (E173).
 
         None verilen alan değişmez. Önce bütün kontroller yapılır, sonra
         alanlar birlikte yazılır; bir alan hatalıysa hiçbiri değişmez. Vade
@@ -839,6 +961,8 @@ class SatinAlmaServisi:
             firma_adi: Yeni resmi unvan.
             vkn: Yeni VKN / TCKN; başka kartta olamaz.
             vade_gun: Yeni vade (gün), 0 ile AZAMI_VADE_GUN arasında.
+            ozel_tolerans: Yeni özel tolerans (tamamı); eski siparişler
+                kendi kopyasını korur.
 
         Returns:
             Güncellenmiş Tedarikci.
@@ -846,7 +970,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Kart yoksa (29a).
             GecersizGirisError: Ad boşsa (1a), VKN geçersizse (1b, 1c),
-                vade aralık dışındaysa (1e).
+                vade aralık dışındaysa (1e), tolerans negatifse (1h).
             IslemYapilamazError: VKN başka kartta kayıtlıysa (1d).
         """
         simdi = self.saat()
@@ -858,6 +982,9 @@ class SatinAlmaServisi:
             self._vkn_baska_kartta_yok(vkn, haric_kod=tedarikci.tedarikci_kodu)
         if vade_gun is not None:
             self._kart_vadesini_dogrula(vade_gun)
+        if ozel_tolerans is not None:
+            self._toleransi_dogrula(ozel_tolerans, kod="1h")
+            tedarikci.ozel_tolerans = ozel_tolerans
 
         if tedarikci_adi is not None:
             tedarikci.tedarikci_adi = tedarikci_adi.strip()
@@ -1052,6 +1179,307 @@ class SatinAlmaServisi:
                 kod=kod,
             )
 
+    def malzeme_ekle(
+        self,
+        malzeme_adi: str,
+        temel_birim: str,
+        kategori: Kategori | str,
+        miktar_tavani: Decimal | None = None,
+        birim_donusumleri: dict[str, Decimal] | None = None,
+        ozel_tolerans: OzelTolerans | None = None,
+    ) -> Malzeme:
+        """Yeni malzeme kartını kaydeder ve döndürür (v2b Malzeme, E158).
+
+        Kod kullanıcıdan alınmaz, sayaçtan üretilir (MLZ-0001). Bütün
+        kontroller numara alınmadan önce yapılır; hatalı girişte sayaç
+        artmaz. Benzer ad sadece menüde uyarılır (benzer_adli_malzemeler).
+        Birim adları boşlukları atılıp küçük harfle saklanır (B9).
+
+        Args:
+            malzeme_adi: Zorunlu, ör. "A4 Fotokopi Kağıdı".
+            temel_birim: Zorunlu, ör. "adet".
+            kategori: "SARF" ya da "STRATEJIK".
+            miktar_tavani: Fazla teslimat toleransına adet tavanı (E48).
+            birim_donusumleri: Ek birim → kaç temel birim, ör.
+                {"koli": Decimal("12")}.
+            ozel_tolerans: Malzemeye özel tolerans; verilmezse boş.
+
+        Returns:
+            Oluşturulan Malzeme.
+
+        Raises:
+            GecersizGirisError: Ad boşsa (30a), temel birim boşsa (30b),
+                kategori geçersizse (30c), miktar tavanı negatifse (30d),
+                dönüşüm hatalıysa (30e), tolerans negatifse (30f).
+        """
+        simdi = self.saat()
+        malzeme_adi = self._malzeme_adini_dogrula(malzeme_adi)
+        temel_birim = self._temel_birimi_dogrula(temel_birim)
+        kategori = self._malzeme_kategorisini_dogrula(kategori)
+        self._miktar_tavanini_dogrula(miktar_tavani)
+        donusumler = self._donusumleri_dogrula(birim_donusumleri or {}, temel_birim)
+        if ozel_tolerans is None:
+            ozel_tolerans = OzelTolerans()
+        self._toleransi_dogrula(ozel_tolerans, kod="30f")
+        malzeme_kodu = self._numara_ver(ONEKLER["malzeme"])
+        yeni_malzeme = Malzeme(
+            malzeme_kodu=malzeme_kodu,
+            malzeme_adi=malzeme_adi,
+            temel_birim=temel_birim,
+            kategori=kategori,
+            olusturma_zamani=simdi,
+            miktar_tavani=miktar_tavani,
+            birim_donusumleri=donusumler,
+            ozel_tolerans=ozel_tolerans,
+        )
+        self.malzemeler[malzeme_kodu] = yeni_malzeme
+        self._kaydet(simdi)
+        return yeni_malzeme
+
+    @staticmethod
+    def _malzeme_adini_dogrula(malzeme_adi: str) -> str:
+        """Adın boş olmadığını kontrol eder, boşlukları atılmış hâlini verir.
+
+        Raises:
+            GecersizGirisError: Ad boşsa (30a).
+        """
+        if not malzeme_adi or not malzeme_adi.strip():
+            raise GecersizGirisError("Malzeme adı boş olamaz", kod="30a")
+        return malzeme_adi.strip()
+
+    @staticmethod
+    def _temel_birimi_dogrula(temel_birim: str) -> str:
+        """Temel birimin boş olmadığını kontrol eder; küçük harfle verir.
+
+        Raises:
+            GecersizGirisError: Birim boşsa (30b).
+        """
+        if not temel_birim or not temel_birim.strip():
+            raise GecersizGirisError("Temel birim boş olamaz", kod="30b")
+        return temel_birim.strip().lower()
+
+    @staticmethod
+    def _malzeme_kategorisini_dogrula(kategori: Kategori | str) -> Kategori:
+        """Kategorinin tanımlı olduğunu kontrol eder ve enum olarak verir.
+
+        Raises:
+            GecersizGirisError: Kategori geçersizse (30c).
+        """
+        if kategori not in TOLERANSLAR:
+            raise GecersizGirisError(f"Geçersiz kategori: {kategori}", kod="30c")
+        return Kategori(kategori)
+
+    @staticmethod
+    def _miktar_tavanini_dogrula(miktar_tavani: Decimal | None) -> None:
+        """Miktar tavanı verildiyse sayı ve 0 ya da büyük olmalı.
+
+        Raises:
+            GecersizGirisError: Sayı değilse ya da negatifse (30d).
+        """
+        if miktar_tavani is None:
+            return
+        if not isinstance(miktar_tavani, Decimal) or miktar_tavani < 0:
+            raise GecersizGirisError(
+                f"Miktar tavanı 0 ya da büyük bir sayı olmalı: {miktar_tavani}",
+                kod="30d",
+            )
+
+    @staticmethod
+    def _donusumleri_dogrula(
+        birim_donusumleri: dict[str, Decimal], temel_birim: str
+    ) -> dict[str, Decimal]:
+        """Ek birimleri kontrol eder; adları küçük harfe çevrilmiş yeni sözlük verir.
+
+        Ör. {" Koli ": Decimal("12")} → {"koli": Decimal("12")}.
+
+        Raises:
+            GecersizGirisError: Birim adı boşsa ya da temel birimle aynıysa,
+                katsayı sayı değilse ya da 0'dan büyük değilse (30e).
+        """
+        temiz: dict[str, Decimal] = {}
+        for birim, katsayi in birim_donusumleri.items():
+            birim = birim.strip().lower()
+            if not birim or birim == temel_birim:
+                raise GecersizGirisError(
+                    f"Dönüşüm birimi boş ya da temel birimle aynı olamaz: {birim}",
+                    kod="30e",
+                )
+            if not isinstance(katsayi, Decimal) or katsayi <= 0:
+                raise GecersizGirisError(
+                    f"{birim} için katsayı 0'dan büyük bir sayı olmalı: {katsayi}",
+                    kod="30e",
+                )
+            temiz[birim] = katsayi
+        return temiz
+
+    @staticmethod
+    def _toleransi_dogrula(ozel_tolerans: OzelTolerans, kod: str) -> None:
+        """Özel toleransın dolu alanlarının 0 ya da büyük sayı olduğunu
+        kontrol eder. Kodu çağıran verir (E129): malzeme 30f, tedarikçi 1h.
+
+        Raises:
+            GecersizGirisError: Bir alan sayı değilse ya da negatifse.
+        """
+        for alan in fields(ozel_tolerans):
+            deger = getattr(ozel_tolerans, alan.name)
+            if deger is None or alan.name == "anlasma_notu":
+                continue
+            if not isinstance(deger, Decimal) or deger < 0:
+                raise GecersizGirisError(
+                    f"Tolerans değeri 0 ya da büyük bir sayı olmalı: "
+                    f"{alan.name} = {deger}",
+                    kod=kod,
+                )
+
+    def malzeme_bul(self, malzeme_kodu: str) -> Malzeme:
+        """Malzeme kartını koduyla bulur ve döndürür; hiçbir şeyi değiştirmez.
+
+        Args:
+            malzeme_kodu: Kart kodu, ör. "MLZ-0001".
+
+        Returns:
+            Bulunan Malzeme.
+
+        Raises:
+            KayitBulunamadiError: Kod yoksa (31a).
+        """
+        return self._kayit_bul(self.malzemeler, malzeme_kodu, kod="31a")
+
+    def malzemeleri_listele(self) -> list[Malzeme]:
+        """Bütün malzemeleri kayıt sırasıyla verir.
+
+        Returns:
+            Malzeme listesi; malzeme yoksa boş liste.
+        """
+        return list(self.malzemeler.values())
+
+    def benzer_adli_malzemeler(self, malzeme_adi: str) -> list[Malzeme]:
+        """Adı yeni ada benzeyen kartları en benzerden başlayarak verir.
+
+        Yazım farkını ("A4 KAĞIT", "A4 Kagıdı") ve yakın adları ("A3 Kağıt")
+        yakalar; ölçü BENZER_AD_ESIGI. Kayıt engellenmez; menü uyarır,
+        kullanıcı karar verir. Tedarikçiye bakılmaz: kart tedarikçiden
+        bağımsızdır, kimden alındığı siparişte yazar.
+
+        Args:
+            malzeme_adi: Eklenmek istenen ad.
+
+        Returns:
+            Benzer adlı malzemeler; yoksa boş liste.
+        """
+        puanlilar: list[tuple[float, Malzeme]] = []
+        for malzeme in self.malzemeler.values():
+            puan = _ad_benzerligi(malzeme_adi, malzeme.malzeme_adi)
+            if puan >= BENZER_AD_ESIGI:
+                puanlilar.append((puan, malzeme))
+        puanlilar.sort(key=lambda puanli: puanli[0], reverse=True)
+        return [malzeme for _, malzeme in puanlilar]
+
+    def _malzeme_kullanildi_mi(self, malzeme_kodu: str) -> bool:
+        """Malzeme herhangi bir talep, teklif ya da sipariş kaleminde geçiyor mu?
+
+        İptal edilmiş belgeler de sayılır: kalemleri kayıtta durur.
+        """
+        for talep in self.talepler.values():
+            for talep_kalemi in talep.talep_kalemleri:
+                if talep_kalemi.malzeme_kodu == malzeme_kodu:
+                    return True
+        for teklif in self.teklifler.values():
+            for teklif_kalemi in teklif.teklif_kalemleri:
+                if teklif_kalemi.malzeme_kodu == malzeme_kodu:
+                    return True
+        for siparis in self.siparisler.values():
+            for siparis_kalemi in siparis.siparis_kalemleri:
+                if siparis_kalemi.malzeme_kodu == malzeme_kodu:
+                    return True
+        return False
+
+    def _yeni_temel_birim(self, malzeme: Malzeme, temel_birim: str | None) -> str:
+        """Güncellemede kartın temel birimi ne olacak? Değişmiyorsa eskisi.
+
+        Raises:
+            GecersizGirisError: Birim boşsa (30b).
+            IslemYapilamazError: Kullanılmış malzemenin birimi değişirse (31b).
+        """
+        if temel_birim is None:
+            return malzeme.temel_birim
+        temel_birim = self._temel_birimi_dogrula(temel_birim)
+        if temel_birim != malzeme.temel_birim and self._malzeme_kullanildi_mi(
+            malzeme.malzeme_kodu
+        ):
+            raise IslemYapilamazError(
+                f"{malzeme.malzeme_kodu} kalemlerde kullanıldı; temel birimi "
+                f"({malzeme.temel_birim}) değiştirilemez",
+                kod="31b",
+            )
+        return temel_birim
+
+    def malzeme_guncelle(
+        self,
+        malzeme_kodu: str,
+        *,
+        malzeme_adi: str | None = None,
+        kategori: Kategori | str | None = None,
+        temel_birim: str | None = None,
+        miktar_tavani: Decimal | None = None,
+        birim_donusumleri: dict[str, Decimal] | None = None,
+        ozel_tolerans: OzelTolerans | None = None,
+    ) -> Malzeme:
+        """Malzeme kartını günceller (v2b Malzeme).
+
+        None verilen alan değişmez. Önce bütün kontroller yapılır, sonra
+        alanlar birlikte yazılır; bir alan hatalıysa hiçbiri değişmez.
+        Değişiklik sadece bundan sonra açılan kalemleri etkiler; eski
+        kalemlerdeki kopya kalır (E59 kalıbı). Kullanılmış malzemenin temel
+        birimi değişmez: eski miktarlar yanlış birimle okunurdu (SAP'de de
+        stoklu malzemenin temel birimi değişmez).
+
+        Args:
+            malzeme_kodu: Güncellenecek kart, ör. "MLZ-0001".
+            malzeme_adi: Yeni ad.
+            kategori: Yeni kategori.
+            temel_birim: Yeni temel birim; sadece kullanılmamış kartta.
+            miktar_tavani: Yeni miktar tavanı.
+            birim_donusumleri: Ek birimlerin yeni tam listesi.
+            ozel_tolerans: Yeni özel tolerans (tamamı).
+
+        Returns:
+            Güncellenmiş Malzeme.
+
+        Raises:
+            KayitBulunamadiError: Kart yoksa (31a).
+            IslemYapilamazError: Kullanılmış malzemenin temel birimi
+                değiştirilmek istenirse (31b).
+            GecersizGirisError: 30a-30f.
+        """
+        simdi = self.saat()
+        malzeme = self.malzeme_bul(malzeme_kodu)
+        if malzeme_adi is not None:
+            malzeme_adi = self._malzeme_adini_dogrula(malzeme_adi)
+        if kategori is not None:
+            kategori = self._malzeme_kategorisini_dogrula(kategori)
+        yeni_temel_birim = self._yeni_temel_birim(malzeme, temel_birim)
+        self._miktar_tavanini_dogrula(miktar_tavani)
+        if birim_donusumleri is None:
+            birim_donusumleri = malzeme.birim_donusumleri
+        birim_donusumleri = self._donusumleri_dogrula(
+            birim_donusumleri, yeni_temel_birim
+        )
+        if ozel_tolerans is not None:
+            self._toleransi_dogrula(ozel_tolerans, kod="30f")
+        if malzeme_adi is not None:
+            malzeme.malzeme_adi = malzeme_adi
+        if kategori is not None:
+            malzeme.kategori = Kategori(kategori)
+        malzeme.temel_birim = yeni_temel_birim
+        if miktar_tavani is not None:
+            malzeme.miktar_tavani = miktar_tavani
+        malzeme.birim_donusumleri = birim_donusumleri
+        if ozel_tolerans is not None:
+            malzeme.ozel_tolerans = ozel_tolerans
+        self._kaydet(simdi)
+        return malzeme
+
     def talep_ac(
         self,
         talep_eden: str,
@@ -1067,9 +1495,10 @@ class SatinAlmaServisi:
 
         Args:
             talep_eden: Talebi yapan kişi ya da birim, ör. "Muhasebe".
-            kalemler: Kalem sözlüklerinin listesi. Zorunlu anahtarlar:
-                malzeme_adi, miktar, birim, kategori. İsteğe bağlı:
-                tahmini_birim_fiyat, istenen_teslim_tarihi (date).
+            kalemler: Kalem sözlüklerinin listesi. Zorunlu: malzeme_kodu,
+                miktar. İsteğe bağlı: birim (boşsa temel birim),
+                tahmini_birim_fiyat, istenen_teslim_tarihi (date). Ad,
+                kategori ve katsayı karttan gelir (E158).
             tarih: Kayıt tarihi; verilmezse bugün (E165).
 
         Returns:
@@ -1083,6 +1512,10 @@ class SatinAlmaServisi:
         simdi = self.saat()
         if not talep_eden or not talep_eden.strip():
             raise GecersizGirisError("Talep eden boş olamaz", kod="17a")
+        kalemler = [
+            self._kalemi_karttan_doldur(kalem, (sira + 1) * KALEM_NO_ARTISI)
+            for sira, kalem in enumerate(kalemler)
+        ]
         self._kalemleri_dogrula(
             kalemler,
             fiyat_alani="tahmini_birim_fiyat",
@@ -1111,6 +1544,8 @@ class SatinAlmaServisi:
                     kategori=Kategori(kalem["kategori"]),
                     tahmini_birim_fiyat=kalem.get("tahmini_birim_fiyat"),
                     istenen_teslim_tarihi=kalem.get("istenen_teslim_tarihi"),
+                    malzeme_kodu=kalem["malzeme_kodu"],
+                    donusum_katsayisi=kalem["donusum_katsayisi"],
                 )
             )
             kalem_no += KALEM_NO_ARTISI
@@ -1316,9 +1751,10 @@ class SatinAlmaServisi:
         Args:
             tedarikci_kodu: Teklifi veren kayıtlı tedarikçi, ör. "TED-0001".
             kalemler: Kalem sözlüklerinin listesi. Talepsiz kalemde zorunlu:
-                malzeme_adi, miktar, birim, birim_fiyat, kategori. Talebe
-                bağlı kalemde: talep_no, talep_kalem_no, miktar, birim_fiyat.
-                İsteğe bağlı: iskonto_turu, iskonto_degeri.
+                malzeme_kodu, miktar, birim_fiyat; birim isteğe bağlı
+                (boşsa temel birim). Talebe bağlı kalemde: talep_no,
+                talep_kalem_no, miktar, birim_fiyat. İsteğe bağlı:
+                iskonto_turu, iskonto_degeri.
             tedarikci_teklif_no: Tedarikçinin kendi teklif numarası.
             belge_tarihi: Tedarikçinin teklif tarihi; isteğe bağlı (E156).
             gecerlilik_tarihi: Teklifin son geçerli günü; isteğe bağlı (E167).
@@ -1341,15 +1777,15 @@ class SatinAlmaServisi:
             tedarikci_kodu, (TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF), "19i"
         )
 
-        hazir_kalemler = []
+        hazir_kalemler: list[KalemGirdisi] = []
         bagli_talep_kalemleri = []
         for kalem in kalemler:
             talep_kalemi = self._bag_dogrula(kalem, "19a", "19b", "19d", "19e")
-            hazir_kalem = dict(kalem)
+            kalem_no = (len(hazir_kalemler) + 1) * KALEM_NO_ARTISI
             if talep_kalemi is not None:
-                hazir_kalem["malzeme_adi"] = talep_kalemi.malzeme_adi
-                hazir_kalem["birim"] = talep_kalemi.birim
-                hazir_kalem["kategori"] = talep_kalemi.kategori
+                hazir_kalem = self._talepten_kopyala(kalem, talep_kalemi)
+            else:
+                hazir_kalem = self._kalemi_karttan_doldur(kalem, kalem_no)
             hazir_kalemler.append(hazir_kalem)
             bagli_talep_kalemleri.append(talep_kalemi)
 
@@ -1394,6 +1830,8 @@ class SatinAlmaServisi:
                     iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
                     talep_no=kalem.get("talep_no"),
                     talep_kalem_no=kalem.get("talep_kalem_no"),
+                    malzeme_kodu=kalem["malzeme_kodu"],
+                    donusum_katsayisi=kalem["donusum_katsayisi"],
                 )
             )
             kalem_no += KALEM_NO_ARTISI
@@ -1647,20 +2085,43 @@ class SatinAlmaServisi:
             )
         return bag
 
+    def _toleransi_coz(
+        self, kategori: Kategori, tedarikci_kodu: str, malzeme_kodu: str | None
+    ) -> ToleransKopyasi:
+        """Kalemin toleransını kategori, tedarikçi ve malzemeden bulur (E44).
+
+        Sekiz sınır tek tek gecerli_siniri_bul'dan geçer: fiyatı tedarikçi,
+        miktarı malzeme kartı belirleyebilir. Malzeme kodu olmayan eski
+        kalemde sadece kategori ve tedarikçi kullanılır.
+        """
+        kartlar = [self.tedarikciler[tedarikci_kodu].ozel_tolerans]
+        if malzeme_kodu is not None:
+            kartlar.append(self.malzemeler[malzeme_kodu].ozel_tolerans)
+        sinirlar: dict[str, Decimal] = {}
+        for alan, genel in TOLERANSLAR[kategori].items():
+            ozel_sinirlar = [
+                (getattr(kart, alan), kart.anlasma_notu) for kart in kartlar
+            ]
+            sinirlar[alan] = gecerli_siniri_bul(genel, ozel_sinirlar)
+        return ToleransKopyasi(**sinirlar, kucuk_fark_esigi=KUCUK_FARK_ESIGI)
+
     def _siparis_kalemi_kur(
-        self, kalem: KalemGirdisi, kalem_no: int, tolerans: ToleransKopyasi | None
+        self,
+        kalem: KalemGirdisi,
+        kalem_no: int,
+        tedarikci_kodu: str,
+        tolerans: ToleransKopyasi | None,
     ) -> SiparisKalemi:
         """Doğrulanmış giriş kaleminden SiparisKalemi kurar.
 
-        Tolerans verilmediyse kategori ayarından kopyalanır (E59); birim
-        boşluksuz ve küçük harfle saklanır (E126).
+        Tolerans verilmediyse _toleransi_coz bulur ve kaleme kopyalanır
+        (E59); birim boşluksuz ve küçük harfle saklanır (E126).
         """
         if tolerans is not None:
             kalem_toleransi = tolerans
         else:
-            kalem_toleransi = ToleransKopyasi(
-                **TOLERANSLAR[kalem["kategori"]],
-                kucuk_fark_esigi=KUCUK_FARK_ESIGI,
+            kalem_toleransi = self._toleransi_coz(
+                Kategori(kalem["kategori"]), tedarikci_kodu, kalem["malzeme_kodu"]
             )
         return SiparisKalemi(
             kalem_no=kalem_no,
@@ -1672,12 +2133,29 @@ class SatinAlmaServisi:
             tolerans=kalem_toleransi,
             iskonto_turu=IskontoTuru(kalem.get("iskonto_turu", IskontoTuru.ORAN)),
             iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
-            miktar_tavani=kalem.get("miktar_tavani", None),
+            miktar_tavani=self._kalem_miktar_tavani(kalem),
             talep_no=kalem.get("talep_no"),
             talep_kalem_no=kalem.get("talep_kalem_no"),
             teklif_no=kalem.get("teklif_no"),
             teklif_kalem_no=kalem.get("teklif_kalem_no"),
+            malzeme_kodu=kalem["malzeme_kodu"],
+            donusum_katsayisi=kalem["donusum_katsayisi"],
         )
+
+    def _kalem_miktar_tavani(self, kalem: KalemGirdisi) -> Decimal | None:
+        """Sipariş kaleminin miktar tavanı: kartın tavanı, kalem biriminde (E48).
+
+        Kartta tavan temel birimdedir; kalem koli ise katsayıya bölünür
+        (tavan 24 adet, 1 koli = 12 adet → 2 koli). Kalemde malzeme kodu
+        yoksa (sürüm 5 öncesi talep) ya da kartta tavan yoksa None.
+        """
+        if kalem["malzeme_kodu"] is None:
+            return None
+        malzeme = self.malzemeler[kalem["malzeme_kodu"]]
+        if malzeme.miktar_tavani is None:
+            return None
+        katsayi: Decimal = kalem["donusum_katsayisi"]
+        return malzeme.miktar_tavani / katsayi
 
     def siparis_ac(
         self,
@@ -1705,10 +2183,12 @@ class SatinAlmaServisi:
         Args:
             tedarikci_kodu: Kayıtlı tedarikçi kodu, ör. "TED-0001".
             kalemler: Kalem sözlüklerinin listesi. Talepsiz kalemde zorunlu:
-                malzeme_adi, miktar, birim, birim_fiyat, kategori. Talebe
-                bağlı kalemde: talep_no, talep_kalem_no, miktar, birim_fiyat
-                (malzeme adı, birim ve kategori verilmez). İsteğe bağlı:
-                iskonto_turu, iskonto_degeri, miktar_tavani. Tekliften gelen
+                malzeme_kodu, miktar, birim_fiyat; birim isteğe bağlı
+                (boşsa temel birim). Ad, kategori, katsayı ve miktar tavanı
+                karttan gelir (E48, E158). Talebe bağlı kalemde: talep_no,
+                talep_kalem_no, miktar, birim_fiyat (malzeme ve birim
+                talepten). İsteğe bağlı: iskonto_turu, iskonto_degeri.
+                Tekliften gelen
                 kalemde ayrıca teklif_no, teklif_kalem_no
                 (tekliften_siparis_ac verir).
             tolerans: Verilirse bütün kalemlere bu ToleransKopyasi
@@ -1737,15 +2217,15 @@ class SatinAlmaServisi:
             tedarikci_kodu, (TedarikciDurumu.BLOKE, TedarikciDurumu.PASIF), "2h"
         )
 
-        hazir_kalemler = []
+        hazir_kalemler: list[KalemGirdisi] = []
         bagli_talep_kalemleri = []
         for kalem in kalemler:
             talep_kalemi = self._bag_dogrula(kalem, "18a", "20d", "20f", "20h")
-            hazir_kalem = dict(kalem)
+            kalem_no = (len(hazir_kalemler) + 1) * KALEM_NO_ARTISI
             if talep_kalemi is not None:
-                hazir_kalem["malzeme_adi"] = talep_kalemi.malzeme_adi
-                hazir_kalem["birim"] = talep_kalemi.birim
-                hazir_kalem["kategori"] = talep_kalemi.kategori
+                hazir_kalem = self._talepten_kopyala(kalem, talep_kalemi)
+            else:
+                hazir_kalem = self._kalemi_karttan_doldur(kalem, kalem_no)
             hazir_kalemler.append(hazir_kalem)
             bagli_talep_kalemleri.append(talep_kalemi)
 
@@ -1773,7 +2253,7 @@ class SatinAlmaServisi:
         kalem_no = KALEM_NO_ARTISI
         for kalem in hazir_kalemler:
             siparis_kalemleri.append(
-                self._siparis_kalemi_kur(kalem, kalem_no, tolerans)
+                self._siparis_kalemi_kur(kalem, kalem_no, tedarikci_kodu, tolerans)
             )
             kalem_no += KALEM_NO_ARTISI
 
@@ -1847,9 +2327,8 @@ class SatinAlmaServisi:
                 "teklif_kalem_no": teklif_kalemi.kalem_no,
             }
             if teklif_kalemi.talep_no is None:
-                yeni_kalem["malzeme_adi"] = teklif_kalemi.malzeme_adi
+                yeni_kalem["malzeme_kodu"] = teklif_kalemi.malzeme_kodu
                 yeni_kalem["birim"] = teklif_kalemi.birim
-                yeni_kalem["kategori"] = teklif_kalemi.kategori
             kalemler.append(yeni_kalem)
 
         return self.siparis_ac(
@@ -2251,6 +2730,8 @@ class SatinAlmaServisi:
                 negatif ya da fiyat ≤ 0 ise (5g), iskonto geçersizse (13a),
                 aynı kalem iki kez girildiyse (5i), hiç kalem kalmadıysa (5h).
             IslemYapilamazError: Kalem siparişte yoksa (5e).
+            KayitBulunamadiError: Faturadaki malzeme kodu kayıtlı değilse
+                (5o).
         """
         siparis_kalemleri = {}
         for siparis_kalemi in siparis.siparis_kalemleri:
@@ -2285,6 +2766,7 @@ class SatinAlmaServisi:
                         kalem.get("iskonto_turu", IskontoTuru.ORAN)
                     ),
                     iskonto_degeri=kalem.get("iskonto_degeri", Decimal("0")),
+                    faturadaki_malzeme_kodu=self._faturadaki_malzeme(kalem),
                 )
             )
             kalem_no += KALEM_NO_ARTISI
@@ -2295,6 +2777,22 @@ class SatinAlmaServisi:
                 kod="5h",
             )
         return fatura_kalemleri
+
+    def _faturadaki_malzeme(self, kalem: KalemGirdisi) -> str | None:
+        """Faturada yazan malzeme kodunu (beyan) temizler ve kontrol eder.
+
+        Boş ya da verilmemişse None: kontrol edilmedi, MalzemeKurali
+        atlanır. Siparişle karşılaştırma eşleştirmede yapılır; fark hata
+        değil bulgudur (MALZEME_FARKLI → BLOKE).
+
+        Raises:
+            KayitBulunamadiError: Kod kayıtlı değilse (5o).
+        """
+        beyan = kalem.get("faturadaki_malzeme_kodu")
+        if beyan is None or not str(beyan).strip():
+            return None
+        malzeme = self._kayit_bul(self.malzemeler, str(beyan).strip().upper(), kod="5o")
+        return malzeme.malzeme_kodu
 
     def _fatura_kalemini_dogrula(
         self,
@@ -2358,7 +2856,9 @@ class SatinAlmaServisi:
                 karşılaştırılır (14a).
             kalemler: Sözlük listesi. Her sözlükte "siparis_kalem_no" (int),
                 "miktar" ve "birim_fiyat" (Decimal); isteğe bağlı
-                "iskonto_turu" ve "iskonto_degeri".
+                "iskonto_turu", "iskonto_degeri" ve
+                "faturadaki_malzeme_kodu" (beyan; siparişinkinden farklıysa
+                MALZEME_FARKLI → BLOKE, kayıtlı değilse 5o).
             belge_tarihi: Faturanın üstündeki tarih; zorunlu, vadenin baz
                 tarihi (E156).
             vade_gun: Ödeme vadesi (gün); verilmezse siparişin vadesi,
@@ -2372,7 +2872,8 @@ class SatinAlmaServisi:
             Oluşturulan Fatura.
 
         Raises:
-            KayitBulunamadiError: Sipariş yoksa (5a).
+            KayitBulunamadiError: Sipariş yoksa (5a), faturadaki malzeme
+                kodu kayıtlı değilse (5o).
             IslemYapilamazError: Sipariş onaylı değilse ya da iptal
                 edilmişse (5b), siparişin aktif faturası zaten varsa (5c),
                 kalem siparişte yoksa (5e), aynı tedarikçinin aynı numaralı

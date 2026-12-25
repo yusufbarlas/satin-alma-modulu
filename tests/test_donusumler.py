@@ -17,12 +17,36 @@ import pytest
 
 from satin_alma.ayarlar import VERI_SURUMU
 from satin_alma.hatalar import DepolamaError
-from satin_alma.modeller import TedarikciDurumu
+from satin_alma.modeller import OzelTolerans, TedarikciDurumu
 from satin_alma.servis import SatinAlmaServisi
 
 
+def _surum_4_hali(ham_veri: dict[str, Any]) -> dict[str, Any]:
+    """Sürüm 5 sözlüğünden sürüm 5'te eklenen alanları silip sürüm 4 yapar."""
+    ham_veri["veri_surumu"] = 4
+    del ham_veri["sayaclar"]["MLZ"]
+    del ham_veri["malzemeler"]
+    for tedarikci in ham_veri["tedarikciler"]:
+        del tedarikci["ozel_tolerans"]
+    for belge_listesi, kalem_listesi in (
+        ("talepler", "talep_kalemleri"),
+        ("teklifler", "teklif_kalemleri"),
+        ("siparisler", "siparis_kalemleri"),
+    ):
+        for belge in ham_veri[belge_listesi]:
+            for kalem in belge[kalem_listesi]:
+                del kalem["malzeme_kodu"]
+                del kalem["donusum_katsayisi"]
+    for fatura in ham_veri["faturalar"]:
+        for kalem in fatura["fatura_kalemleri"]:
+            del kalem["faturadaki_malzeme_kodu"]
+    return ham_veri
+
+
 def _surum_3_hali(ham_veri: dict[str, Any]) -> dict[str, Any]:
-    """Sürüm 4 sözlüğünden sürüm 4'te eklenen alanları silip sürüm 3 yapar."""
+    """Sürüm 5 sözlüğünü önce sürüm 4'e, sonra sürüm 4'te eklenen alanları
+    silerek sürüm 3'e indirir."""
+    ham_veri = _surum_4_hali(ham_veri)
     ham_veri["veri_surumu"] = 3
     for tedarikci in ham_veri["tedarikciler"]:
         del tedarikci["vkn"]
@@ -39,7 +63,7 @@ def _surum_3_hali(ham_veri: dict[str, Any]) -> dict[str, Any]:
 
 
 def _surum_2_hali(ham_veri: dict[str, Any]) -> dict[str, Any]:
-    """Sürüm 4 sözlüğünü önce sürüm 3'e, sonra sürüm 3'te eklenen alanları
+    """Sürüm 5 sözlüğünü önce sürüm 3'e, sonra sürüm 3'te eklenen alanları
     silerek sürüm 2'ye indirir."""
     ham_veri = _surum_3_hali(ham_veri)
     ham_veri["veri_surumu"] = 2
@@ -107,8 +131,10 @@ def test_surum_2_dosyasi_son_surume_donusturulur(
     assert servis.siparis_bul("SAS-0001").siparis_kalemleri[0].miktar == Decimal("10")
 
 
-def test_surum_3_dosyasi_surum_4e_donusturulur(tmp_path, servis_kur, sas1_faturasi_kur):
-    """E173 — sürüm 3 dosyası açılınca sürüm 4 olur: kartta VKN ve vade
+def test_surum_3_dosyasi_son_surume_donusturulur(
+    tmp_path, servis_kur, sas1_faturasi_kur
+):
+    """E173 — sürüm 3 dosyası açılınca son sürüme gelir: kartta VKN ve vade
     None, durum AKTIF, irtibat listesi boş; siparişte vade, faturada VKN
     beyanı None. Eski veri aynen kalır."""
     veri_dosyasi = tmp_path / "veri.json"
@@ -119,7 +145,7 @@ def test_surum_3_dosyasi_surum_4e_donusturulur(tmp_path, servis_kur, sas1_fatura
 
     servis = SatinAlmaServisi(veri_dosyasi)
 
-    assert servis.veri_surumu == 4
+    assert servis.veri_surumu == VERI_SURUMU
     tedarikci = servis.tedarikciler["TED-0001"]
     assert tedarikci.vkn is None
     assert tedarikci.vade_gun is None
@@ -128,6 +154,31 @@ def test_surum_3_dosyasi_surum_4e_donusturulur(tmp_path, servis_kur, sas1_fatura
     assert servis.siparis_bul("SAS-0001").vade_gun is None
     assert servis.fatura_bul("FTR-0001").tedarikci_vkn is None
     assert servis.fatura_bul("FTR-0001").kayit_tarihi == date(2026, 11, 2)
+
+
+def test_surum_4_dosyasi_surum_5e_donusturulur(tmp_path, servis_kur, sas1_faturasi_kur):
+    """E158 — sürüm 4 dosyası açılınca sürüm 5 olur: malzeme listesi boş,
+    MLZ sayacı 0, tedarikçinin özel toleransı boş; kalemlerde malzeme kodu
+    ve dönüşüm katsayısı, fatura kaleminde malzeme beyanı None. Eski
+    kalemden malzeme kartı açılmaz; eski veri aynen kalır."""
+    veri_dosyasi = tmp_path / "veri.json"
+    servis = servis_kur(veri_dosyasi)
+    sas1_faturasi_kur(servis, date(2026, 11, 2))
+    ham_veri = json.loads(veri_dosyasi.read_text(encoding="utf-8"))
+    veri_dosyasi.write_text(json.dumps(_surum_4_hali(ham_veri)), encoding="utf-8")
+
+    servis = SatinAlmaServisi(veri_dosyasi)
+
+    assert servis.veri_surumu == 5
+    assert servis.malzemeler == {}
+    assert servis.sayaclar["MLZ"] == 0
+    assert servis.tedarikciler["TED-0001"].ozel_tolerans == OzelTolerans()
+    siparis_kalemi = servis.siparis_bul("SAS-0001").siparis_kalemleri[0]
+    assert siparis_kalemi.malzeme_kodu is None
+    assert siparis_kalemi.donusum_katsayisi is None
+    assert siparis_kalemi.malzeme_adi == "A4 kağıt"
+    fatura_kalemi = servis.fatura_bul("FTR-0001").fatura_kalemleri[0]
+    assert fatura_kalemi.faturadaki_malzeme_kodu is None
 
 
 def test_donusumden_once_yedek_alinir(tmp_path, servis_kur, sas1_faturasi_kur):
@@ -169,7 +220,7 @@ def test_surum_1_dosyasi_zincirle_son_surume_donusturulur(tmp_path, servis_kur):
     Ortak test verisi kurulur, dosya elle sürüm 1 hâline getirilir (v1a'nın
     yazdığı şekil): talep, teklif, ödeme listeleri ve sayaçları ile sipariş
     kalemlerinin dört bağ alanı silinir. Servis açılınca DONUSUMLER zinciri
-    çalışır (1→2→3→4): son sürüm, yeni listeler boş, eski belgeler aynen,
+    çalışır (1→2→3→4→5): son sürüm, yeni listeler boş, eski belgeler aynen,
     sonradan eklenen alanlar None, sayaçlar devam (zincir testi, T13).
     """
     veri_dosyasi = tmp_path / "veri.json"
@@ -192,14 +243,15 @@ def test_surum_1_dosyasi_zincirle_son_surume_donusturulur(tmp_path, servis_kur):
     veri_dosyasi.write_text(json.dumps(ham_veri), encoding="utf-8")
 
     yeni_servis = SatinAlmaServisi(veri_dosyasi)
+    # Sürüm 1 dosyasında malzeme kartı yok; dönüşüm kart açmaz (E158).
+    assert yeni_servis.malzemeler == {}
+    defter = yeni_servis.malzeme_ekle("Defter", "adet", "SARF")
     yeni_talep = yeni_servis.talep_ac(
         "Muhasebe",
         [
             {
-                "malzeme_adi": "Defter",
+                "malzeme_kodu": defter.malzeme_kodu,
                 "miktar": Decimal("10"),
-                "birim": "adet",
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,
@@ -208,11 +260,9 @@ def test_surum_1_dosyasi_zincirle_son_surume_donusturulur(tmp_path, servis_kur):
         "TED-0001",
         [
             {
-                "malzeme_adi": "A4 kağıt",
+                "malzeme_kodu": defter.malzeme_kodu,
                 "miktar": Decimal("1"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,

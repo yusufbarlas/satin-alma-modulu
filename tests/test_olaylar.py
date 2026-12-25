@@ -29,10 +29,8 @@ def test_olay_kaydi_olusma_durum_degisikligi_ve_iptali_yazar(servis, tmp_path):
         "Ahmet",
         [
             {
-                "malzeme_adi": "Toner",
+                "malzeme_kodu": "MLZ-0002",
                 "miktar": Decimal("2"),
-                "birim": "adet",
-                "kategori": "SARF",
             }
         ],
         tarih=date(2026, 11, 2),

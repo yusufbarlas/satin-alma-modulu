@@ -64,11 +64,9 @@ def test_kapat_ac_belgeler_ve_sayaclar_geri_gelir(tmp_path, servis_kur):
         "TED-0001",
         [
             {
-                "malzeme_adi": "A4 kağıt",
+                "malzeme_kodu": "MLZ-0001",
                 "miktar": Decimal("1"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,
@@ -193,10 +191,8 @@ def test_kapat_ac_talep_teklif_ve_odeme_geri_gelir(
         "Depo",
         [
             {
-                "malzeme_adi": "Kalem",
+                "malzeme_kodu": "MLZ-0008",
                 "miktar": Decimal("1"),
-                "birim": "adet",
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,
@@ -233,11 +229,9 @@ def test_kayit_hatasinda_bellek_dosyadan_geri_yuklenir(servis, monkeypatch):
             "TED-0001",
             [
                 {
-                    "malzeme_adi": "A4 kağıt",
+                    "malzeme_kodu": "MLZ-0001",
                     "miktar": Decimal("10"),
-                    "birim": "adet",
                     "birim_fiyat": Decimal("100"),
-                    "kategori": "SARF",
                 },
             ],
             tarih=test_tarihi,
@@ -251,11 +245,9 @@ def test_kayit_hatasinda_bellek_dosyadan_geri_yuklenir(servis, monkeypatch):
         "TED-0001",
         [
             {
-                "malzeme_adi": "A4 kağıt",
+                "malzeme_kodu": "MLZ-0001",
                 "miktar": Decimal("10"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,

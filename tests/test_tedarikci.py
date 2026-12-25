@@ -26,11 +26,9 @@ from satin_alma.vergi_no import vergi_no_dogrula
 
 # Testlerin ortak verisi: tek kalemli talepsiz sipariş kalemi ve sabit gün
 KALEM = {
-    "malzeme_adi": "A4 kağıt",
+    "malzeme_kodu": "MLZ-0001",
     "miktar": Decimal("1"),
-    "birim": "adet",
     "birim_fiyat": Decimal("100"),
-    "kategori": "SARF",
 }
 TEST_TARIHI = date(2026, 11, 2)
 
@@ -122,6 +120,7 @@ def test_kart_vadesi_sinirlarda_kabul_edilir(servis, vade_gun):
         ("ABC Kırtasiye", 1),
         ("abc kırtasiye.", 1),  # harf ve noktalama farkı
         ("ABC-Kırtasiye", 1),
+        ("ABC KIRTASİYE", 1),  # Türkçe büyük I ve İ
         ("ABC Kırtasiye Şube", 0),
     ],
 )

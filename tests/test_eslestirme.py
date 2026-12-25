@@ -418,11 +418,9 @@ def test_tanimsiz_alt_sinirda_dusuk_fiyata_bakilmaz(servis):
         "TED-0001",
         [
             {
-                "malzeme_adi": "A4 kağıt",
+                "malzeme_kodu": "MLZ-0001",
                 "miktar": Decimal("10"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
             },
         ],
         tolerans=alt_siniri_bos_tolerans,
@@ -528,11 +526,9 @@ def test_ayar_degisse_de_siparisteki_tolerans_kopyasi_gecer(servis):
         "TED-0001",
         [
             {
-                "malzeme_adi": "A4 kağıt",
+                "malzeme_kodu": "MLZ-0001",
                 "miktar": Decimal("10"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
             },
         ],
         tolerans=yeni_tolerans,
@@ -655,11 +651,9 @@ def test_sifir_alt_sinir_hic_izin_yok_demektir(servis):
         "TED-0002",
         [
             {
-                "malzeme_adi": "Dizüstü bilgisayar",
+                "malzeme_kodu": "MLZ-0004",
                 "miktar": Decimal("5"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("10000"),
-                "kategori": "STRATEJIK",
             },
         ],
         tolerans=sifir_alt_tolerans,

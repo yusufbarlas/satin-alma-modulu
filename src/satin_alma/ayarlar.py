@@ -34,6 +34,10 @@ class BulguNedeni(EtiketliEnum):
     MIKTAR_FAZLA = "MIKTAR_FAZLA", "Faturalanan miktar kabul edilenden fazla"
     FIYAT_YUKSEK = "FIYAT_YUKSEK", "Fatura fiyatı üst toleransın üstünde"
     FIYAT_DUSUK = "FIYAT_DUSUK", "Fatura fiyatı alt toleransın altında"
+    MALZEME_FARKLI = (
+        "MALZEME_FARKLI",
+        "Faturadaki malzeme siparişteki malzemeden farklı",
+    )
 
 
 class Kategori(EtiketliEnum):
@@ -86,7 +90,10 @@ AZAMI_VADE_GUN = 365
 # Yaşlandırma dilimlerinin üst sınırları (gün): 1-30, 31-60, 61-90, 90+
 # (E167).
 YASLANDIRMA_DILIMLERI = (30, 60, 90)
-VERI_SURUMU = 4
+# Yeni malzemenin adı kayıtlı bir ada en az bu kadar benziyorsa uyarılır
+# (0 = hiç benzemiyor, 1 = aynı). Düşürülürse daha çok uyarı çıkar.
+BENZER_AD_ESIGI = 0.75
+VERI_SURUMU = 5
 # Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
 # terminalin bulunduğu klasördeki varsayılan ad kullanılır.
 VERI_DOSYASI = Path(os.environ.get("SATIN_ALMA_VERI", "veri.json"))
@@ -103,6 +110,7 @@ ONEKLER = {
     "talep": "TLP",
     "teklif": "TKL",
     "odeme": "ODM",
+    "malzeme": "MLZ",
 }
 
 ISKONTO_TURLERI = tuple(IskontoTuru)

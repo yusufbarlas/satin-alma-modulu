@@ -72,8 +72,8 @@ def baslangic_verisini_kur(
         saat: Servisin saati; verilmezse yeni SabitSaat (E157).
 
     Returns:
-        SatinAlmaServisi: TED-0001, TED-0002 ve SAS-0001 … SAS-0005
-        (ONAYLANDI) kurulu servis.
+        SatinAlmaServisi: TED-0001, TED-0002, MLZ-0001 … MLZ-0009 ve
+        SAS-0001 … SAS-0005 (ONAYLANDI) kurulu servis.
     """
     bos_veri = bos_veri_olustur()
     kaydet(bos_veri, dosya_yolu)
@@ -82,6 +82,24 @@ def baslangic_verisini_kur(
     servis = SatinAlmaServisi(dosya_yolu, saat)
     servis.tedarikci_ekle(tedarikci_adi="ABC Kırtasiye", vkn=ABC_VKN)
     servis.tedarikci_ekle(tedarikci_adi="XYZ Bilişim", vkn=XYZ_VKN)
+    # Malzeme kartları (v2b Malzeme, E158); kalemler bunlara kodla bağlanır:
+    # MLZ-0001 A4 kağıt · 0002 Toner · 0003 Un (kg) · 0004 Dizüstü bilgisayar
+    # (STRATEJIK) · 0005 Kurşun kalem (tavan 50) · 0006 Dosya · 0007 Defter ·
+    # 0008 Kalem · 0009 Zımba. Hepsi adet ve SARF, belirtilen dışında.
+    for malzeme_adi, temel_birim, kategori, miktar_tavani in (
+        ("A4 kağıt", "adet", "SARF", None),
+        ("Toner", "adet", "SARF", None),
+        ("Un", "kg", "SARF", None),
+        ("Dizüstü bilgisayar", "adet", "STRATEJIK", None),
+        ("Kurşun kalem", "adet", "SARF", Decimal("50")),
+        ("Dosya", "adet", "SARF", None),
+        ("Defter", "adet", "SARF", None),
+        ("Kalem", "adet", "SARF", None),
+        ("Zımba", "adet", "SARF", None),
+    ):
+        servis.malzeme_ekle(
+            malzeme_adi, temel_birim, kategori, miktar_tavani=miktar_tavani
+        )
     sarf_tolerans = ToleransKopyasi(
         fazla_teslimat_yuzde=Decimal("10"),
         fazla_teslimat_tl=Decimal("500"),
@@ -110,18 +128,14 @@ def baslangic_verisini_kur(
         "TED-0001",
         [
             {
-                "malzeme_adi": "A4 kağıt",
+                "malzeme_kodu": "MLZ-0001",
                 "miktar": Decimal("10"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("100"),
-                "kategori": "SARF",
             },
             {
-                "malzeme_adi": "Toner",
+                "malzeme_kodu": "MLZ-0002",
                 "miktar": Decimal("4"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("250"),
-                "kategori": "SARF",
             },
         ],
         tolerans=sarf_tolerans,
@@ -133,11 +147,9 @@ def baslangic_verisini_kur(
         "TED-0001",
         [
             {
-                "malzeme_adi": "Un",
+                "malzeme_kodu": "MLZ-0003",
                 "miktar": Decimal("100"),
-                "birim": "kg",
                 "birim_fiyat": Decimal("20"),
-                "kategori": "SARF",
             },
         ],
         tolerans=sarf_tolerans,
@@ -149,11 +161,9 @@ def baslangic_verisini_kur(
         "TED-0002",
         [
             {
-                "malzeme_adi": "Dizüstü bilgisayar",
+                "malzeme_kodu": "MLZ-0004",
                 "miktar": Decimal("5"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("10000"),
-                "kategori": "STRATEJIK",
             },
         ],
         tolerans=stratejik_tolerans,
@@ -165,14 +175,11 @@ def baslangic_verisini_kur(
         "TED-0002",
         [
             {
-                "malzeme_adi": "Kurşun kalem",
+                "malzeme_kodu": "MLZ-0005",
                 "miktar": Decimal("1000"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("0.50"),
-                "kategori": "SARF",
                 "iskonto_turu": "ORAN",
                 "iskonto_degeri": Decimal("10"),
-                "miktar_tavani": Decimal("50"),
             },
         ],
         tolerans=sarf_tolerans,
@@ -184,11 +191,9 @@ def baslangic_verisini_kur(
         "TED-0002",
         [
             {
-                "malzeme_adi": "Dosya",
+                "malzeme_kodu": "MLZ-0006",
                 "miktar": Decimal("3"),
-                "birim": "adet",
                 "birim_fiyat": Decimal("33.33"),
-                "kategori": "SARF",
                 "iskonto_turu": "ORAN",
                 "iskonto_degeri": Decimal("7"),
             },
@@ -211,17 +216,13 @@ def _onayli_talep_kur(servis: SatinAlmaServisi, test_tarihi: date) -> Talep:
         "Muhasebe",
         [
             {
-                "malzeme_adi": "Defter",
+                "malzeme_kodu": "MLZ-0007",
                 "miktar": Decimal("10"),
-                "birim": "adet",
-                "kategori": "SARF",
                 "tahmini_birim_fiyat": Decimal("12"),
             },
             {
-                "malzeme_adi": "Toner",
+                "malzeme_kodu": "MLZ-0002",
                 "miktar": Decimal("2"),
-                "birim": "adet",
-                "kategori": "SARF",
             },
         ],
         tarih=test_tarihi,

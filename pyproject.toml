@@ -52,6 +52,7 @@ module = [
     "test_eslestirme",
     "test_iptaller",
     "test_listeler",
+    "test_malzeme",
     "test_mal_kabul",
     "test_odeme",
     "test_olaylar",

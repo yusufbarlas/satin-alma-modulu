@@ -45,12 +45,14 @@ class Bulgu:
 
     Attributes:
         kalem_no: Fatura kaleminin numarası (10, 20, 30...).
-        neden_kodu: Sapmanın kodu: "MIKTAR_FAZLA", "FIYAT_YUKSEK"
-            veya "FIYAT_DUSUK".
+        neden_kodu: Sapmanın kodu: "MIKTAR_FAZLA", "FIYAT_YUKSEK",
+            "FIYAT_DUSUK" veya "MALZEME_FARKLI".
         beklenen: Olması gereken değer. Miktar kuralında kabul edilen
-            toplam miktar, fiyat kuralında sipariş net birim fiyatı.
+            toplam miktar, fiyat kuralında sipariş net birim fiyatı,
+            malzeme kuralında siparişin malzeme kodu (metin).
         gerceklesen: Faturada gelen değer. Miktar kuralında faturalanan
-            toplam miktar, fiyat kuralında fatura net birim fiyatı.
+            toplam miktar, fiyat kuralında fatura net birim fiyatı,
+            malzeme kuralında faturadaki malzeme kodu (metin).
         izin_verilen_sapma: Toleransın izin verdiği en büyük fark.
             Miktar kuralında tolerans yok, Decimal("0").
         belirleyici_sinir: İzni belirleyen sınır: "YUZDE", "TL_TAVANI"
@@ -59,8 +61,8 @@ class Bulgu:
 
     kalem_no: int
     neden_kodu: BulguNedeni
-    beklenen: Decimal
-    gerceklesen: Decimal
+    beklenen: Decimal | str
+    gerceklesen: Decimal | str
     izin_verilen_sapma: Decimal
     belirleyici_sinir: str | None
 
@@ -227,6 +229,37 @@ def en_kucuk_siniri_bul(
     return en_kucuk_deger, en_kucuk_anahtar
 
 
+def gecerli_siniri_bul(
+    genel: Decimal, ozel_sinirlar: list[tuple[Decimal | None, str | None]]
+) -> Decimal:
+    """Genel sınır ile kartlardaki özel sınırlardan geçerli olanı bulur (E44).
+
+    Özel sınır yoksa genel; varsa en küçük özel sınır geçerlidir. Genelden
+    büyük özel sınır sadece anlaşma notu varsa sayılır; notu yoksa
+    yazılmamış gibi davranılır.
+
+    Args:
+        genel: Kategorinin sınırı, ör. Decimal("5").
+        ozel_sinirlar: Kart başına bir (sınır, anlaşma notu) ikilisi, ör.
+            [(Decimal("3"), None), (None, None)].
+
+    Returns:
+        Kalemin tolerans kopyasına yazılacak sınır.
+    """
+    girenler = []
+    for sinir, not_ in ozel_sinirlar:
+        if sinir is None:
+            continue
+
+        if (sinir > genel) and (not_ is None):
+            continue
+        girenler.append(sinir)
+    if len(girenler) == 0:
+        return genel
+    else:
+        return min(girenler)
+
+
 class FiyatKurali(EslestirmeKurali):
     """Fatura net fiyatı ile sipariş net fiyatını karşılaştırır.
 
@@ -335,6 +368,45 @@ class FiyatKurali(EslestirmeKurali):
         return bulgular
 
 
+class MalzemeKurali(EslestirmeKurali):
+    """Faturadaki malzeme siparişteki malzemeyle aynı mı (E29, v2b Malzeme)?
+
+    Fiyat kontrolü yanlış ürünü kanıtlamaz: A4 yerine A3 kağıt aynı fiyata
+    faturalanabilir. Faturayı giren kişi (v4'te PDF okuyan ajan) faturadaki
+    malzemenin kodunu yazar; siparişinkinden farklıysa fatura BLOKE olur,
+    karar serbest bırak / reddet akışıyla verilir. Faturadaki kod boşsa
+    (kontrol edilmedi) ya da sipariş kalemi sürüm 5'ten önceyse (kod yok)
+    kural atlanır.
+    """
+
+    def kontrol_et(
+        self,
+        siparis_kalemi: SiparisKalemi,
+        fatura_kalemi: FaturaKalemi,
+        kabul_toplami: Decimal,
+        faturalanan_toplam: Decimal,
+    ) -> list[Bulgu]:
+        """Kodlar farklıysa Bulgu verir; toplamlar kullanılmaz.
+
+        Returns:
+            Fark varsa tek Bulgu'lu liste, yoksa boş liste.
+        """
+        faturadaki = fatura_kalemi.faturadaki_malzeme_kodu
+        sipariste = siparis_kalemi.malzeme_kodu
+        if faturadaki is None or sipariste is None or faturadaki == sipariste:
+            return []
+        return [
+            Bulgu(
+                kalem_no=fatura_kalemi.kalem_no,
+                neden_kodu=BulguNedeni.MALZEME_FARKLI,
+                beklenen=sipariste,
+                gerceklesen=faturadaki,
+                izin_verilen_sapma=Decimal("0"),
+                belirleyici_sinir=None,
+            )
+        ]
+
+
 def kurallari_uygula(
     siparis: Siparis,
     fatura: Fatura,
@@ -344,7 +416,7 @@ def kurallari_uygula(
     """Faturanın her kalemini bütün kurallardan geçirir.
 
     Her fatura kalemi, bağlı olduğu sipariş kalemiyle eşlenir ve
-    sırayla MiktarKurali ile FiyatKurali'ndan geçirilir. Toplamları
+    sırayla MiktarKurali, FiyatKurali ve MalzemeKurali'ndan geçirilir. Toplamları
     servis hesaplayıp verir; bu fonksiyon belge aramaz.
 
     Args:
@@ -371,8 +443,12 @@ def kurallari_uygula(
                 fiyat_bulgulari = FiyatKurali().kontrol_et(
                     siparis_kalemi, fatura_kalemi, kabul_toplami, faturalanan_toplam
                 )
+                malzeme_bulgulari = MalzemeKurali().kontrol_et(
+                    siparis_kalemi, fatura_kalemi, kabul_toplami, faturalanan_toplam
+                )
                 bulgular.extend(miktar_bulgulari)
                 bulgular.extend(fiyat_bulgulari)
+                bulgular.extend(malzeme_bulgulari)
         kalem_sonucu = KalemSonucu(kalem_no=fatura_kalemi.kalem_no, bulgular=bulgular)
         kalem_sonuclari.append(kalem_sonucu)
     return EslestirmeSonucu(kalem_sonuclari=kalem_sonuclari)

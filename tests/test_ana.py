@@ -38,6 +38,11 @@ def menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler):
         (ekran çıktısı, dosyadan yeniden açılmış SatinAlmaServisi) ikilisi.
     """
     veri_dosyasi = tmp_path / "veri.json"
+    # Malzeme kartları menüden önce açılır (v2b Malzeme): MLZ-0001 Defter,
+    # MLZ-0002 Kalem, MLZ-0003 A4; hepsi adet, SARF.
+    hazirlik = SatinAlmaServisi(veri_dosyasi)
+    for malzeme_adi in ("Defter", "Kalem", "A4"):
+        hazirlik.malzeme_ekle(malzeme_adi, "adet", "SARF")
     monkeypatch.setattr(ana, "VERI_DOSYASI", veri_dosyasi)
     kalan_girdiler = list(girdiler)
 
@@ -69,10 +74,9 @@ TALEP = [
     "2",
     "1",
     "Muhasebe",
-    "Defter",
+    "MLZ-0001",
+    "",
     "10",
-    "adet",
-    "SARF",
     "12,5",
     "",
     "",
@@ -126,7 +130,20 @@ def test_uctan_uca_menu_talep_teklif_siparis_fatura_odeme(
         # 10 mal kabul: tır kapıda, gelen 10, yanlış ürün yok
         + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
         # 11 fatura: no, miktar 10, fiyat 100, iskonto yok
-        + ["4", "1", "SAS-0001", "F-1001", "", "01.11.2026", "", "10", "100", "", "0"]
+        + [
+            "4",
+            "1",
+            "SAS-0001",
+            "F-1001",
+            "",
+            "01.11.2026",
+            "",
+            "10",
+            "100",
+            "",
+            "",
+            "0",
+        ]
         # 20 ödeme bekleyenler
         + ["6", "4", "0"]
         # 16 ödeme: tedarikçi, kısmi 400, bitir, yöntem 1, not yok
@@ -174,12 +191,10 @@ def test_menu_siparis_talepten_ve_ek_kalem(tmp_path, monkeypatch, capsys):
             "12",
             "ORAN",
             "5",
-            "Kalem",
-            "3",
-            "adet",
-            "2",
-            "SARF",
+            "MLZ-0002",
             "",
+            "3",
+            "2",
             "",
             "",
             "0",
@@ -205,18 +220,16 @@ def test_menu_hata_yollari(tmp_path, monkeypatch, capsys):
             "2",
             "1",
             " ",
-            "Defter",
+            "MLZ-0001",
+            "",
             "10",
-            "adet",
-            "SARF",
             "",
             "",
             "",
             "Muhasebe",
-            "Defter",
+            "MLZ-0001",
+            "",
             "10",
-            "adet",
-            "SARF",
             "",
             "",
             "",
@@ -263,10 +276,10 @@ def test_menu_odeme_hatalari_ve_iptaller(tmp_path, monkeypatch, capsys):
     girdiler = (
         TED
         + TED2
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
         + ["2", "8", "SAS-0001", "0"]
         + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
-        + ["4", "1", "SAS-0001", "F-1", "", "01.11.2026", "", "10", "100", "", "0"]
+        + ["4", "1", "SAS-0001", "F-1", "", "01.11.2026", "", "10", "100", "", "", "0"]
         # ödeme: kalan borcu aşan tutar (23e) → tekrar; yanlış yöntem yok
         # (seçenek); sonra doğru 300
         + [
@@ -351,11 +364,10 @@ def test_menu_teklif_iptal_ve_talep_iptal_ve_hatalar(tmp_path, monkeypatch, caps
             "",
             "",
             "",
-            "Kalem",
+            "MLZ-0002",
+            "",
             "3",
-            "adet",
             "2",
-            "SARF",
             "TUTAR",
             "1",
             "",
@@ -414,7 +426,7 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
     """
     girdiler = (
         TED
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
         + ["2", "8", "SAS-0001", "0"]
         + [
             "4",
@@ -426,6 +438,7 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
             "",
             "10",
             "120",
+            "",
             "",
             "0",
         ]  # mal yok
@@ -449,10 +462,10 @@ def test_menu_v1a_akisi_bozulmadi(tmp_path, monkeypatch, capsys):
 
 # Talepsiz sipariş → onay → tam mal kabul → fatura (FTR-0001, 1000, ONAYLANDI)
 FATURALI_SIPARIS = (
-    ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+    ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
     + ["2", "8", "SAS-0001", "0"]
     + ["3", "1", "SAS-0001", "", "", "", "10", "", "0"]
-    + ["4", "1", "SAS-0001", "F-1001", "", "01.11.2026", "", "10", "100", "", "0"]
+    + ["4", "1", "SAS-0001", "F-1001", "", "01.11.2026", "", "10", "100", "", "", "0"]
 )
 
 
@@ -504,11 +517,10 @@ def test_menu_hata_oneki_ve_tutar_bicimi(tmp_path, monkeypatch, capsys):
             "2",
             "1",
             "Muhasebe",
-            "Defter",
+            "MLZ-0001",
+            "",
             "120.00",
             "10",
-            "adet",
-            "SARF",
             "",
             "",
             "",
@@ -554,7 +566,7 @@ def test_menu_gecersiz_tarih_tekrar_sorar(tmp_path, monkeypatch, capsys):
     sordurur; fatura tarihi boş geçilemez (varsayılanı yok, E156)."""
     girdiler = (
         TED
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", "", "0"]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", "", "0"]
         + ["2", "8", "SAS-0001", "0"]
         + [
             "4",
@@ -569,6 +581,7 @@ def test_menu_gecersiz_tarih_tekrar_sorar(tmp_path, monkeypatch, capsys):
             "45",
             "10",
             "100",
+            "",
             "",
             "0",
         ]
@@ -623,7 +636,7 @@ def test_menu_ana_veri_karti_guncelle_irtibat_durum(tmp_path, monkeypatch, capsy
         # 1-5 durum: Bloke (1), gerekçe Kalite sorunu (1), not yok
         + ["1", "5", "TED-0001", "1", "1", "", "0"]
         # 2-6 sipariş: bloke tedarikçi → 2h, alt menüde hata
-        + ["2", "6", "TED-0001", "", "A4", "10", "adet", "100", "SARF", "", "", ""]
+        + ["2", "6", "TED-0001", "", "MLZ-0003", "", "10", "100", "", ""]
         + ["0"]
         # 1-2 kart, 1-6 liste
         + ["1", "2", "TED-0001", "6", "0"]
@@ -642,3 +655,120 @@ def test_menu_ana_veri_karti_guncelle_irtibat_durum(tmp_path, monkeypatch, capsy
     tedarikci = servis.tedarikci_bul("TED-0001")
     assert (tedarikci.firma_adi, tedarikci.vade_gun) == ("ABC Ltd. Şti.", 45)
     assert servis.siparisler == {}
+
+
+def test_menu_malzeme_ekle_kart_guncelle_liste(tmp_path, monkeypatch, capsys):
+    """v2b Malzeme — Ana veri 7-10: kart açılır (ek birimle), gösterilir,
+    güncellenir, listelenir; benzer adda "H" vazgeçirir."""
+    girdiler = [
+        "1",
+        "7",
+        "Silgi",
+        "Adet",
+        "1",
+        "",
+        "koli",
+        "12",
+        "",
+        # benzer ad: "defter." MLZ-0001 Defter'e benzer → H → vazgeç
+        "7",
+        "defter.",
+        "adet",
+        "1",
+        "",
+        "",
+        "H",
+        "8",
+        "MLZ-0004",
+        "9",
+        "MLZ-0004",
+        "Büyük Silgi",
+        "",
+        "H",
+        "",
+        "H",
+        "10",
+        "0",
+        "0",
+    ]
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Malzeme eklendi: MLZ-0004" in cikti
+    assert "Uyarı: benzer adlı malzeme var:" in cikti
+    assert "Menüye dönülüyor." in cikti
+    assert "1 koli = 12 adet" in cikti
+    assert "Kart güncellendi: MLZ-0004" in cikti
+    assert "MLZ-0004 · Büyük Silgi · adet · Sarf malzemesi" in cikti
+    malzeme = servis.malzeme_bul("MLZ-0004")
+    assert malzeme.malzeme_adi == "Büyük Silgi"
+    assert malzeme.birim_donusumleri == {"koli": Decimal("12")}
+    assert len(servis.malzemeler) == 4
+
+
+def test_menu_kalem_girisinde_kod_ve_birim_aninda_kontrol_y_kisayolu(
+    tmp_path, monkeypatch, capsys
+):
+    """Kalem girişinde kayıtsız kod ve kartta olmayan birim hemen tekrar
+    sorulur; "Y" ile yeni malzeme açılıp kaleme gelir (E65 kalıbı)."""
+    girdiler = (
+        TED
+        + [
+            "2",
+            "6",
+            "TED-0001",
+            "",
+            "MLZ-9999",
+            "Y",
+            "Silgi",
+            "adet",
+            "1",
+            "",
+            "",
+            "koli",
+            "",
+            "5",
+            "2",
+            "",
+            "",
+            "0",
+        ]
+        + ["0"]
+    )
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Hata: Malzeme bulunamadı: MLZ-9999" in cikti
+    assert "Malzeme eklendi: MLZ-0004" in cikti
+    assert "Hata: Birim adet olabilir: koli" in cikti
+    kalem = servis.siparis_bul("SAS-0001").siparis_kalemleri[0]
+    assert (kalem.malzeme_kodu, kalem.malzeme_adi, kalem.birim) == (
+        "MLZ-0004",
+        "Silgi",
+        "adet",
+    )
+
+
+def test_menu_altin_10_yeni_malzemeden_vazgecince_ilk_kalem_durur(
+    tmp_path, monkeypatch, capsys
+):
+    """İkinci kalemde "Y" → benzer ad → "H": sadece kod sorusuna dönülür."""
+    ilk_kalem = ["MLZ-0001", "", "10", "5", ""]
+    vazgecis = ["Y", "defter.", "adet", "1", "", "", "H"]
+    girdiler = [*TED, "2", "6", "TED-0001", "", *ilk_kalem, *vazgecis, "", "0", "0"]
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Yeni malzeme eklenmedi." in cikti
+    kalemler = servis.siparis_bul("SAS-0001").siparis_kalemleri
+    assert [kalem.malzeme_kodu for kalem in kalemler] == ["MLZ-0001"]
+
+
+def test_menu_tedarikci_ve_malzeme_toleransi(tmp_path, monkeypatch, capsys):
+    """Ana veri 11-12: sınırlar ve anlaşma notu karta yazılır."""
+    bos_yedi = [""] * 7
+    girdiler = [
+        *TED[:-1],
+        *["11", "TED-0001", "8", *bos_yedi, "2026 sözleşmesi"],
+        *["12", "MLZ-0001", "1", *bos_yedi, ""],
+        *["8", "MLZ-0001", "0", "0"],
+    ]
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    tedarikci_toleransi = servis.tedarikci_bul("TED-0001").ozel_tolerans
+    assert tedarikci_toleransi.fiyat_ust_yuzde == Decimal("8")
+    assert tedarikci_toleransi.anlasma_notu == "2026 sözleşmesi"
+    assert "Fiyat üst sınırı, yüzde: 1" in cikti
