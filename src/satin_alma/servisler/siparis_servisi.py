@@ -16,7 +16,6 @@ from satin_alma.ayarlar import (
 from satin_alma.eslestirme import gecerli_siniri_bul
 from satin_alma.hatalar import GecersizGirisError, IslemYapilamazError
 from satin_alma.modeller import (
-    FaturaDurumu,
     Siparis,
     SiparisDurumu,
     SiparisKalemi,
@@ -30,7 +29,7 @@ from satin_alma.servisler.ortak_kurallar import KalemGirdisi, gerekceyi_dogrula
 from satin_alma.servisler.ortak_veri import OrtakVeri
 from satin_alma.servisler.tedarikci_servisi import TedarikciServisi
 from satin_alma.servisler.teklif_servisi import TeklifServisi
-from satin_alma.tarihler import tarihi_yaz, yerel_gun
+from satin_alma.tarihler import kayit_gunu, tarihi_yaz
 
 
 class SiparisServisi:
@@ -250,7 +249,7 @@ class SiparisServisi:
         birim ve kategori talepten kopyalanır (B6). Kalem bir teklif
         kalemine de bağlanabilir (E122); bağ burada kontrol edilir, böylece
         elle verilen yanlış teklif bağı da yakalanır. Sıra: talep bağı +
-        kopya → kalem kuralları (_kalemleri_dogrula) → teklif bağı (20a,
+        kopya → kalem kuralları (kalemleri_dogrula) → teklif bağı (20a,
         20b, 20e) ve talep bağı kuralları (20i, 20c, 20g) → kalemler
         kurulur. Miktar kontrolü 2d'den sonra gelir; metin
         bir miktar TypeError değil 2d verir. Kullanıcının sözlükleri
@@ -322,8 +321,7 @@ class SiparisServisi:
                 )
             )
 
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
 
         siparis_kalemleri = []
         kalem_no = KALEM_NO_ARTISI
@@ -483,8 +481,7 @@ class SiparisServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         siparis = self._veri.kayit_bul(self._veri.siparisler, siparis_no, kod="11a")
         if siparis.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
@@ -497,12 +494,7 @@ class SiparisServisi:
                 f"önce mal kabulü iptal edin",
                 kod="11c",
             )
-        for fatura in self._veri.faturalar.values():
-            if (
-                fatura.durum == FaturaDurumu.REDDEDILDI
-                or fatura.iptal_bilgisi.iptal_edildi
-            ):
-                continue
+        for fatura in self._veri.aktif_faturalar():
             if fatura.siparis_no == siparis_no:
                 raise IslemYapilamazError(
                     f"{siparis_no}: siparişin aktif faturası var "

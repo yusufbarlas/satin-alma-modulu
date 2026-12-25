@@ -15,7 +15,6 @@ from satin_alma.ayarlar import (
 from satin_alma.eslestirme import KovaSonucu, kovalara_ayir
 from satin_alma.hatalar import GecersizGirisError, IslemYapilamazError
 from satin_alma.modeller import (
-    FaturaDurumu,
     KarantinaKarari,
     MalKabul,
     MalKabulKalemi,
@@ -33,7 +32,7 @@ from satin_alma.servisler.ortak_kurallar import (
     siparisten_once_olamaz,
 )
 from satin_alma.servisler.ortak_veri import OrtakVeri
-from satin_alma.tarihler import yerel_gun
+from satin_alma.tarihler import kayit_gunu, yerel_gun
 
 
 @dataclass
@@ -262,8 +261,7 @@ class MalKabulServisi:
         """
         simdi = self._veri.saat()
         siparis = self._mal_kabul_yapilabilir_siparis(siparis_no)
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         if belge_tarihi is None:
             belge_tarihi = tarih
         belge_tarihini_dogrula(
@@ -363,8 +361,7 @@ class MalKabulServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         mal_kabul = self._veri.kayit_bul(
             self._veri.mal_kabuller, mal_kabul_no, kod="8a"
         )
@@ -373,12 +370,7 @@ class MalKabulServisi:
                 f"{mal_kabul_no}: mal kabul zaten iptal edilmiş",
                 kod="8b",
             )
-        for fatura in self._veri.faturalar.values():
-            if (
-                fatura.durum == FaturaDurumu.REDDEDILDI
-                or fatura.iptal_bilgisi.iptal_edildi
-            ):
-                continue
+        for fatura in self._veri.aktif_faturalar():
             for kalem in fatura.fatura_kalemleri:
                 for dagitim in kalem.mal_kabul_dagitimi:
                     if dagitim.mal_kabul_no == mal_kabul_no:
@@ -442,8 +434,7 @@ class MalKabulServisi:
                 (15c, E116).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         mal_kabul = self._veri.kayit_bul(
             self._veri.mal_kabuller, mal_kabul_no, kod="15a"
         )

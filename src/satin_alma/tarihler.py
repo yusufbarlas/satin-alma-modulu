@@ -35,6 +35,21 @@ def yerel_gun(an: datetime) -> date:
     return an.astimezone(ZoneInfo(SAAT_DILIMI)).date()
 
 
+def kayit_gunu(tarih: date | None, simdi: datetime) -> date:
+    """Kayıt tarihini belirler: verilen tarih, verilmediyse bugün (E165).
+
+    Args:
+        tarih: Kullanıcının verdiği kayıt tarihi ya da None.
+        simdi: İşlemin anı (UTC, zaman dilimli).
+
+    Returns:
+        Kayıt tarihi.
+    """
+    if tarih is None:
+        return yerel_gun(simdi)
+    return tarih
+
+
 def tarihi_yaz(tarih: date | None) -> str:
     """Tarihi ekranda ve mesajlarda gösterilen biçime çevirir (E164).
 

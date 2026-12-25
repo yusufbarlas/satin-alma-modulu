@@ -15,6 +15,7 @@ from satin_alma.depolama import kaydet, yukle
 from satin_alma.hatalar import DepolamaError, KayitBulunamadiError
 from satin_alma.modeller import (
     Fatura,
+    FaturaDurumu,
     KarantinaKarari,
     MalKabul,
     Malzeme,
@@ -269,3 +270,18 @@ class OrtakVeri:
             ):
                 aktif_mal_kabuller.append(mal_kabul)
         return aktif_mal_kabuller
+
+    def aktif_faturalar(self) -> list[Fatura]:
+        """İptal edilmemiş ve reddedilmemiş faturaları verir (E27).
+
+        Returns:
+            Fatura listesi, kayıt sırasıyla; yoksa boş liste.
+        """
+        aktifler = []
+        for fatura in self.faturalar.values():
+            if (
+                fatura.durum != FaturaDurumu.REDDEDILDI
+                and not fatura.iptal_bilgisi.iptal_edildi
+            ):
+                aktifler.append(fatura)
+        return aktifler

@@ -14,7 +14,7 @@ from satin_alma.modeller import Talep, TalepDurumu, TalepKalemi, TeklifDurumu
 from satin_alma.servisler.kalem_kurallari import KalemKurallari
 from satin_alma.servisler.ortak_kurallar import KalemGirdisi, gerekceyi_dogrula
 from satin_alma.servisler.ortak_veri import OrtakVeri
-from satin_alma.tarihler import tarihi_yaz, yerel_gun
+from satin_alma.tarihler import kayit_gunu, tarihi_yaz
 
 
 class TalepServisi:
@@ -38,7 +38,7 @@ class TalepServisi:
     ) -> Talep:
         """Yeni satın alma talebini TASLAK olarak açar, kaydeder ve döndürür.
 
-        Kalem kuralları siparişle ortaktır (_kalemleri_dogrula); talepte
+        Kalem kuralları siparişle ortaktır (kalemleri_dogrula); talepte
         fiyat zorunlu değildir, verildiyse > 0 olmalıdır (E121). Talep
         numarası bütün kontrollerden sonra alınır; hatalı girişte sayaç
         artmaz. Birim boşlukları atılıp küçük harfle saklanır.
@@ -71,8 +71,7 @@ class TalepServisi:
             fiyat_alani="tahmini_birim_fiyat",
             fiyat_zorunlu=False,
         )
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         for kalem in kalemler:
             istenen = kalem.get("istenen_teslim_tarihi")
             if istenen is not None and istenen < tarih:
@@ -143,8 +142,7 @@ class TalepServisi:
                 değilse (18b).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         talep = self.talep_bul(talep_no)
         if talep.iptal_bilgisi.iptal_edildi or talep.durum != TalepDurumu.TASLAK:
             raise IslemYapilamazError(
@@ -181,8 +179,7 @@ class TalepServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         talep = self.talep_bul(talep_no)
         if talep.iptal_bilgisi.iptal_edildi or talep.durum != TalepDurumu.TASLAK:
             raise IslemYapilamazError(
@@ -261,8 +258,7 @@ class TalepServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         talep = self.talep_bul(talep_no)
         if talep.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(

@@ -75,12 +75,8 @@ class EslestirmeServisi:
                         mal_kabul_kalemi.kabul_edilen_miktar
                     )
 
-        for diger_fatura in self._veri.faturalar.values():
-            if (
-                diger_fatura.siparis_no == fatura.siparis_no
-                and not diger_fatura.iptal_bilgisi.iptal_edildi
-                and diger_fatura.durum != FaturaDurumu.REDDEDILDI
-            ):
+        for diger_fatura in self._veri.aktif_faturalar():
+            if diger_fatura.siparis_no == fatura.siparis_no:
                 for fatura_kalemi in diger_fatura.fatura_kalemleri:
                     if fatura_kalemi.siparis_kalem_no in faturalanan_toplamlar:
                         faturalanan_toplamlar[fatura_kalemi.siparis_kalem_no] += (

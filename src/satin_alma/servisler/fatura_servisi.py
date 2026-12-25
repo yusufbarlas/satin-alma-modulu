@@ -35,7 +35,7 @@ from satin_alma.servisler.ortak_kurallar import (
 from satin_alma.servisler.ortak_veri import OrtakVeri
 from satin_alma.servisler.siparis_servisi import SiparisServisi
 from satin_alma.servisler.tedarikci_servisi import TedarikciServisi
-from satin_alma.tarihler import yerel_gun
+from satin_alma.tarihler import kayit_gunu, yerel_gun
 
 
 @dataclass
@@ -175,12 +175,7 @@ class FaturaServisi:
             IslemYapilamazError: Aynı tedarikçinin aynı numaralı aktif
                 faturası varsa (14a); siparişin aktif faturası varsa (5c).
         """
-        for fatura in self._veri.faturalar.values():
-            if (
-                fatura.durum == FaturaDurumu.REDDEDILDI
-                or fatura.iptal_bilgisi.iptal_edildi
-            ):
-                continue
+        for fatura in self._veri.aktif_faturalar():
             faturanin_siparisi = self._veri.kayit_bul(
                 self._veri.siparisler, fatura.siparis_no, kod="26c"
             )
@@ -384,8 +379,7 @@ class FaturaServisi:
 
         self._aktif_fatura_cakismasini_kontrol_et(siparis, tedarikci_fatura_no)
 
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         belge_tarihini_dogrula(
             belge_tarihi, tarih, yerel_gun(simdi), "Fatura tarihi", kod="5j"
         )
@@ -448,8 +442,7 @@ class FaturaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="7a")
         if fatura.durum != FaturaDurumu.BLOKE:
             raise IslemYapilamazError(
@@ -495,8 +488,7 @@ class FaturaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="7a")
         if fatura.durum not in (FaturaDurumu.BLOKE, FaturaDurumu.ESLESME_BEKLIYOR):
             raise IslemYapilamazError(
@@ -543,8 +535,7 @@ class FaturaServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         fatura = self._veri.kayit_bul(self._veri.faturalar, fatura_no, kod="9a")
         if fatura.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(

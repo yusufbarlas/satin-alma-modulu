@@ -15,7 +15,7 @@ from satin_alma.modeller import FaturaDurumu, Odeme, OdemeKalemi
 from satin_alma.servisler.fatura_servisi import FaturaServisi
 from satin_alma.servisler.ortak_kurallar import KalemGirdisi, gerekceyi_dogrula
 from satin_alma.servisler.ortak_veri import OrtakVeri
-from satin_alma.tarihler import yerel_gun
+from satin_alma.tarihler import kayit_gunu
 
 
 class OdemeServisi:
@@ -144,8 +144,7 @@ class OdemeServisi:
                 self._odeme_kalemini_dogrula(tedarikci_kodu, kalem, gorulen_faturalar)
             )
 
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
 
         odeme_kalemleri = []
         kalem_no = KALEM_NO_ARTISI
@@ -211,8 +210,7 @@ class OdemeServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         odeme = self.odeme_bul(odeme_no)
         if odeme.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(

@@ -21,7 +21,7 @@ from satin_alma.servisler.ortak_kurallar import (
 )
 from satin_alma.servisler.ortak_veri import OrtakVeri
 from satin_alma.servisler.tedarikci_servisi import TedarikciServisi
-from satin_alma.tarihler import tarihi_yaz, yerel_gun
+from satin_alma.tarihler import kayit_gunu, tarihi_yaz, yerel_gun
 
 
 class TeklifServisi:
@@ -54,7 +54,7 @@ class TeklifServisi:
 
         siparis_ac'ın kalıbı: kalem bir talep kalemine bağlanabilir; o
         zaman malzeme adı, birim ve kategori talepten kopyalanır (B6).
-        Sıra: bağ + kopya → kalem kuralları (_kalemleri_dogrula) → aynı
+        Sıra: bağ + kopya → kalem kuralları (kalemleri_dogrula) → aynı
         talep kalemi iki kez mi (19f) → kalemler kurulur. Aynı talep
         kalemine birden çok tedarikçinin teklifi olabilir (karşılaştırma
         için), bu yüzden K3 ve miktar sınırı yalnızca siparişte vardır.
@@ -117,8 +117,7 @@ class TeklifServisi:
                 )
             gorulen_baglar.append(bag)
 
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         self._teklif_tarihlerini_dogrula(
             belge_tarihi, gecerlilik_tarihi, tarih, yerel_gun(simdi)
         )
@@ -261,8 +260,7 @@ class TeklifServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (7c).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         teklif = self.teklif_bul(teklif_no)
         if teklif.iptal_bilgisi.iptal_edildi or teklif.durum != TeklifDurumu.ACIK:
             raise IslemYapilamazError(
@@ -312,8 +310,7 @@ class TeklifServisi:
             GecersizGirisError: Gerekçe geçersizse ya da DIGER notsuzsa (12a).
         """
         simdi = self._veri.saat()
-        if tarih is None:
-            tarih = yerel_gun(simdi)
+        tarih = kayit_gunu(tarih, simdi)
         teklif = self.teklif_bul(teklif_no)
         if teklif.iptal_bilgisi.iptal_edildi:
             raise IslemYapilamazError(
