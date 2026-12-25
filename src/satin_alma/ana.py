@@ -39,6 +39,7 @@ from satin_alma.modeller import (
     FaturaDurumu,
     Malzeme,
     NedenliMiktar,
+    OzelTolerans,
     Talep,
     Tedarikci,
 )
@@ -428,6 +429,7 @@ def tedarikci_karti_yazdir(tedarikci: Tedarikci) -> None:
             f"  İrtibat: {kisi.ad} {kisi.soyad} · {kisi.telefon or '—'} "
             f"· {kisi.eposta or '—'}"
         )
+    ozel_tolerans_yazdir(tedarikci.ozel_tolerans)
 
 
 def menu_tedarikci_karti(servis: SatinAlmaServisi) -> None:
@@ -592,6 +594,76 @@ def menu_malzeme_ekle(servis: SatinAlmaServisi) -> Malzeme:
             hata_yaz(hata)
 
 
+TOLERANS_SORULARI = (
+    ("fiyat_ust_yuzde", "Fiyat üst sınırı, yüzde"),
+    ("fiyat_ust_tl", "Fiyat üst sınırı, kalem toplamında TL"),
+    ("fiyat_alt_yuzde", "Fiyat alt sınırı, yüzde"),
+    ("fiyat_alt_tl", "Fiyat alt sınırı, kalem toplamında TL"),
+    ("fazla_teslimat_yuzde", "Fazla teslimat, yüzde"),
+    ("fazla_teslimat_tl", "Fazla teslimat, TL"),
+    ("asiri_sinir_yuzde", "Aşırı teslimat sınırı, yüzde"),
+    ("asiri_sinir_tl", "Aşırı teslimat sınırı, TL"),
+)
+
+
+def ozel_tolerans_sor() -> OzelTolerans:
+    """Karta özel sekiz sınırı ve anlaşma notunu sorar; hepsi boş geçilebilir.
+
+    Boş = bu alanda özel kural yok, 0 = hiç fark kabul edilmez. Eski özel
+    tolerans tamamen bununla değişir; hepsi boşsa özel kural kalkar.
+    """
+    print("Boş Enter = özel kural yok; 0 = hiç fark kabul etme.")
+    sinirlar = {
+        alan: tutar_sor(f"  {aciklama}: ", bos_olabilir=True)
+        for alan, aciklama in TOLERANS_SORULARI
+    }
+    print("Genel kuraldan gevşek sınır sadece anlaşma notu varsa geçerli olur.")
+    anlasma_notu = bos_ise_none(input("  Anlaşma notu (yoksa boş): "))
+    return OzelTolerans(**sinirlar, anlasma_notu=anlasma_notu)
+
+
+def ozel_tolerans_yazdir(ozel_tolerans: OzelTolerans) -> None:
+    """Kartın dolu özel sınırlarını ve anlaşma notunu yazar."""
+    if ozel_tolerans == OzelTolerans():
+        print("  Özel tolerans yok (genel kural).")
+        return
+    for alan, aciklama in TOLERANS_SORULARI:
+        deger = getattr(ozel_tolerans, alan)
+        if deger is not None:
+            print(f"  {aciklama}: {deger}")
+    print(f"  Anlaşma notu: {ozel_tolerans.anlasma_notu or '—'}")
+
+
+def menu_tedarikci_toleransi(servis: SatinAlmaServisi) -> None:
+    """Tedarikçi kartındaki özel toleransı gösterir ve yeniden girdirir (1h)."""
+    tedarikci = belge_numarasi_sor(servis.tedarikci_bul, "Tedarikçi kodu: ")
+    ozel_tolerans_yazdir(tedarikci.ozel_tolerans)
+    while True:
+        try:
+            servis.tedarikci_guncelle(
+                tedarikci.tedarikci_kodu, ozel_tolerans=ozel_tolerans_sor()
+            )
+            print(f"Tolerans güncellendi: {tedarikci.tedarikci_kodu}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def menu_malzeme_toleransi(servis: SatinAlmaServisi) -> None:
+    """Malzeme kartındaki özel toleransı gösterir ve yeniden girdirir (30f)."""
+    malzeme = belge_numarasi_sor(servis.malzeme_bul, "Malzeme kodu: ")
+    ozel_tolerans_yazdir(malzeme.ozel_tolerans)
+    while True:
+        try:
+            servis.malzeme_guncelle(
+                malzeme.malzeme_kodu, ozel_tolerans=ozel_tolerans_sor()
+            )
+            print(f"Tolerans güncellendi: {malzeme.malzeme_kodu}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
 def malzeme_karti_yazdir(malzeme: Malzeme) -> None:
     """Kartın bütün alanlarını ekrana yazar."""
     print(f"{malzeme.malzeme_kodu} · {malzeme.malzeme_adi}")
@@ -603,6 +675,7 @@ def malzeme_karti_yazdir(malzeme: Malzeme) -> None:
         print("  Ek birim yok.")
     for birim, katsayi in malzeme.birim_donusumleri.items():
         print(f"  1 {birim} = {katsayi} {malzeme.temel_birim}")
+    ozel_tolerans_yazdir(malzeme.ozel_tolerans)
 
 
 def menu_malzeme_karti(servis: SatinAlmaServisi) -> None:
@@ -1672,6 +1745,8 @@ MENU_AGACI: list[tuple[str, str, list[tuple[str, str, MenuFonksiyonu]]]] = [
             ("8", "Malzeme kartı", menu_malzeme_karti),
             ("9", "Malzeme güncelle", menu_malzeme_guncelle),
             ("10", "Malzeme listesi", menu_malzeme_listesi),
+            ("11", "Tedarikçi toleransı", menu_tedarikci_toleransi),
+            ("12", "Malzeme toleransı", menu_malzeme_toleransi),
         ],
     ),
     (

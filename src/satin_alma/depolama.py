@@ -208,7 +208,10 @@ def _ozel_tolerans_cevir(sozluk: dict[str, Any]) -> OzelTolerans:
     """Kartın özel toleransını çevirir; None olan alan kategoriye bırakılır."""
     cevrilmis: dict[str, Any] = {}
     for alan, deger in sozluk.items():
-        cevrilmis[alan] = _decimal_ya_da_none(deger)
+        if alan == "anlasma_notu":
+            cevrilmis[alan] = deger
+        else:
+            cevrilmis[alan] = _decimal_ya_da_none(deger)
     return OzelTolerans(**cevrilmis)
 
 

@@ -13,6 +13,7 @@ from decimal import Decimal
 import pytest
 
 from satin_alma.ayarlar import BulguNedeni, Kategori
+from satin_alma.eslestirme import gecerli_siniri_bul
 from satin_alma.hatalar import (
     GecersizGirisError,
     IslemYapilamazError,
@@ -444,3 +445,65 @@ def test_altin_9_eski_sipariste_eski_ad_kalir_kod_yeni_karta_baglar(kagit_servis
 def test_malzeme_acilisi_olay_kaydina_yazilir(kagit_servisi):
     olaylar = kagit_servisi.olay_dosyasi.read_text(encoding="utf-8")
     assert '"belge_no": "MLZ-0001"' in olaylar
+
+
+# --- Altın set: tolerans (E44); genel fiyat kuralı %5 -------------------------
+
+
+@pytest.mark.parametrize(
+    ("tedarikci", "malzeme", "beklenen"),
+    [
+        ((None, None), (None, None), "5"),
+        (("3", None), (None, None), "3"),
+        (("3", None), ("1", None), "1"),
+        (("2", None), ("4", None), "2"),
+        (("8", None), (None, None), "5"),  # not yok: sayılmaz
+        (("8", "2026 sözleşmesi"), (None, None), "8"),
+        (("8", "2026 sözleşmesi"), ("1", None), "1"),
+        (("1", None), ("8", "2026 sözleşmesi"), "1"),  # sıra sonucu değiştirmez
+        ((None, None), ("0", None), "0"),  # 0 boş değildir: hiç fark yok
+    ],
+)
+def test_altin_gecerli_sinir(tedarikci, malzeme, beklenen):
+    """Bugünkü kural için doğru, tam kural için eksik: firma + ürün anlaşması
+    henüz yok. ABC ile A4 Kağıt için %8 konuşulsa da ürünün %1'i kazanır.
+
+    Fiyat ve vergi paketinde anlaşma kaydı ve bitiş tarihi gelince yeni test
+    yazılmaz, bu test güncellenir: süresi geçmemiş anlaşma %8 vermelidir.
+    """
+    ozel_sinirlar = [
+        (None if sinir is None else Decimal(sinir), anlasma_notu)
+        for sinir, anlasma_notu in (tedarikci, malzeme)
+    ]
+    assert gecerli_siniri_bul(Decimal("5"), ozel_sinirlar) == Decimal(beklenen)
+
+
+def test_altin_fiyati_tedarikci_miktari_malzeme_belirler(kagit_servisi):
+    """Sınırlar tek tek çözülür; kart sonradan değişse de sipariş değişmez."""
+    kagit_servisi.tedarikci_guncelle(
+        "TED-0001", ozel_tolerans=OzelTolerans(fiyat_ust_yuzde=Decimal("3"))
+    )
+    kagit_servisi.malzeme_guncelle(
+        "MLZ-0001", ozel_tolerans=OzelTolerans(fazla_teslimat_yuzde=Decimal("2"))
+    )
+    kalem = _kagit_siparisi(kagit_servisi, "paket")
+    kagit_servisi.tedarikci_guncelle(
+        "TED-0001", ozel_tolerans=OzelTolerans(fiyat_ust_yuzde=Decimal("1"))
+    )
+    assert kalem.tolerans.fiyat_ust_yuzde == Decimal("3")
+    assert kalem.tolerans.fazla_teslimat_yuzde == Decimal("2")
+
+
+def test_tedarikci_toleransi_negatif_olamaz_1h(kagit_servisi):
+    with pytest.raises(GecersizGirisError) as hata_bilgisi:
+        kagit_servisi.tedarikci_guncelle(
+            "TED-0001", ozel_tolerans=OzelTolerans(fiyat_ust_yuzde=Decimal("-1"))
+        )
+    assert hata_bilgisi.value.kod == "1h"
+
+
+def test_ozel_tolerans_ve_anlasma_notu_diske_yazilir(kagit_servisi):
+    tolerans = OzelTolerans(fiyat_ust_yuzde=Decimal("8"), anlasma_notu="Sözleşme")
+    kagit_servisi.tedarikci_guncelle("TED-0001", ozel_tolerans=tolerans)
+    yeniden = SatinAlmaServisi(kagit_servisi.dosya_yolu)
+    assert yeniden.tedarikci_bul("TED-0001").ozel_tolerans == tolerans

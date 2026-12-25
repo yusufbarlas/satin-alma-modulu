@@ -133,9 +133,10 @@ def gecisi_dogrula(
 class OzelTolerans:
     """Tedarikçi ya da malzeme kartındaki isteğe bağlı tolerans (v2b Malzeme).
 
-    Kategorinin toleransıyla birlikte değerlendirilir; her alanda en sıkı
-    (en küçük) değer kalemin ToleransKopyasi'na yazılır (E44). None = bu
-    kart o alana karışmaz. Yüzde alanları yüzde olarak tutulur (10 = %10).
+    Sipariş açılırken kategorinin genel toleransıyla birlikte
+    değerlendirilir (eslestirme.gecerli_siniri_bul, E44); sonuç kalemin
+    ToleransKopyasi'na yazılır. None = bu kart o alana karışmaz; 0 = hiç
+    fark kabul edilmez. Yüzde alanları yüzde olarak tutulur (10 = %10).
 
     Attributes:
         fazla_teslimat_yuzde: Fazla teslimat toleransı, yüzde.
@@ -146,6 +147,8 @@ class OzelTolerans:
         fiyat_ust_tl: Fiyat üst sınırı, TL tavanı.
         fiyat_alt_yuzde: Fiyat alt sınırı, yüzde.
         fiyat_alt_tl: Fiyat alt sınırı, TL tavanı.
+        anlasma_notu: Genelden gevşek değerin dayanağı, ör. "2026
+            sözleşmesi, madde 4"; None ise gevşek değerler sayılmaz.
     """
 
     fazla_teslimat_yuzde: Decimal | None = None
@@ -156,6 +159,7 @@ class OzelTolerans:
     fiyat_ust_tl: Decimal | None = None
     fiyat_alt_yuzde: Decimal | None = None
     fiyat_alt_tl: Decimal | None = None
+    anlasma_notu: str | None = None
 
 
 @dataclass

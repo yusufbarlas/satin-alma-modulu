@@ -39,6 +39,7 @@ from satin_alma.depolama import kaydet, yukle
 from satin_alma.eslestirme import (
     EslestirmeSonucu,
     KovaSonucu,
+    gecerli_siniri_bul,
     kovalara_ayir,
     kurallari_uygula,
 )
@@ -945,8 +946,9 @@ class SatinAlmaServisi:
         firma_adi: str | None = None,
         vkn: str | None = None,
         vade_gun: int | None = None,
+        ozel_tolerans: OzelTolerans | None = None,
     ) -> Tedarikci:
-        """Kartın ad, firma adı, VKN ve vadesini günceller (E173).
+        """Kartın ad, firma adı, VKN, vade ve özel toleransını günceller (E173).
 
         None verilen alan değişmez. Önce bütün kontroller yapılır, sonra
         alanlar birlikte yazılır; bir alan hatalıysa hiçbiri değişmez. Vade
@@ -959,6 +961,8 @@ class SatinAlmaServisi:
             firma_adi: Yeni resmi unvan.
             vkn: Yeni VKN / TCKN; başka kartta olamaz.
             vade_gun: Yeni vade (gün), 0 ile AZAMI_VADE_GUN arasında.
+            ozel_tolerans: Yeni özel tolerans (tamamı); eski siparişler
+                kendi kopyasını korur.
 
         Returns:
             Güncellenmiş Tedarikci.
@@ -966,7 +970,7 @@ class SatinAlmaServisi:
         Raises:
             KayitBulunamadiError: Kart yoksa (29a).
             GecersizGirisError: Ad boşsa (1a), VKN geçersizse (1b, 1c),
-                vade aralık dışındaysa (1e).
+                vade aralık dışındaysa (1e), tolerans negatifse (1h).
             IslemYapilamazError: VKN başka kartta kayıtlıysa (1d).
         """
         simdi = self.saat()
@@ -978,6 +982,9 @@ class SatinAlmaServisi:
             self._vkn_baska_kartta_yok(vkn, haric_kod=tedarikci.tedarikci_kodu)
         if vade_gun is not None:
             self._kart_vadesini_dogrula(vade_gun)
+        if ozel_tolerans is not None:
+            self._toleransi_dogrula(ozel_tolerans, kod="1h")
+            tedarikci.ozel_tolerans = ozel_tolerans
 
         if tedarikci_adi is not None:
             tedarikci.tedarikci_adi = tedarikci_adi.strip()
@@ -1315,7 +1322,7 @@ class SatinAlmaServisi:
         """
         for alan in fields(ozel_tolerans):
             deger = getattr(ozel_tolerans, alan.name)
-            if deger is None:
+            if deger is None or alan.name == "anlasma_notu":
                 continue
             if not isinstance(deger, Decimal) or deger < 0:
                 raise GecersizGirisError(
@@ -2078,20 +2085,43 @@ class SatinAlmaServisi:
             )
         return bag
 
+    def _toleransi_coz(
+        self, kategori: Kategori, tedarikci_kodu: str, malzeme_kodu: str | None
+    ) -> ToleransKopyasi:
+        """Kalemin toleransını kategori, tedarikçi ve malzemeden bulur (E44).
+
+        Sekiz sınır tek tek gecerli_siniri_bul'dan geçer: fiyatı tedarikçi,
+        miktarı malzeme kartı belirleyebilir. Malzeme kodu olmayan eski
+        kalemde sadece kategori ve tedarikçi kullanılır.
+        """
+        kartlar = [self.tedarikciler[tedarikci_kodu].ozel_tolerans]
+        if malzeme_kodu is not None:
+            kartlar.append(self.malzemeler[malzeme_kodu].ozel_tolerans)
+        sinirlar: dict[str, Decimal] = {}
+        for alan, genel in TOLERANSLAR[kategori].items():
+            ozel_sinirlar = [
+                (getattr(kart, alan), kart.anlasma_notu) for kart in kartlar
+            ]
+            sinirlar[alan] = gecerli_siniri_bul(genel, ozel_sinirlar)
+        return ToleransKopyasi(**sinirlar, kucuk_fark_esigi=KUCUK_FARK_ESIGI)
+
     def _siparis_kalemi_kur(
-        self, kalem: KalemGirdisi, kalem_no: int, tolerans: ToleransKopyasi | None
+        self,
+        kalem: KalemGirdisi,
+        kalem_no: int,
+        tedarikci_kodu: str,
+        tolerans: ToleransKopyasi | None,
     ) -> SiparisKalemi:
         """Doğrulanmış giriş kaleminden SiparisKalemi kurar.
 
-        Tolerans verilmediyse kategori ayarından kopyalanır (E59); birim
-        boşluksuz ve küçük harfle saklanır (E126).
+        Tolerans verilmediyse _toleransi_coz bulur ve kaleme kopyalanır
+        (E59); birim boşluksuz ve küçük harfle saklanır (E126).
         """
         if tolerans is not None:
             kalem_toleransi = tolerans
         else:
-            kalem_toleransi = ToleransKopyasi(
-                **TOLERANSLAR[kalem["kategori"]],
-                kucuk_fark_esigi=KUCUK_FARK_ESIGI,
+            kalem_toleransi = self._toleransi_coz(
+                Kategori(kalem["kategori"]), tedarikci_kodu, kalem["malzeme_kodu"]
             )
         return SiparisKalemi(
             kalem_no=kalem_no,
@@ -2223,7 +2253,7 @@ class SatinAlmaServisi:
         kalem_no = KALEM_NO_ARTISI
         for kalem in hazir_kalemler:
             siparis_kalemleri.append(
-                self._siparis_kalemi_kur(kalem, kalem_no, tolerans)
+                self._siparis_kalemi_kur(kalem, kalem_no, tedarikci_kodu, tolerans)
             )
             kalem_no += KALEM_NO_ARTISI
 

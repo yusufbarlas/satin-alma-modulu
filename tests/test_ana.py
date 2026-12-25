@@ -756,3 +756,19 @@ def test_menu_altin_10_yeni_malzemeden_vazgecince_ilk_kalem_durur(
     assert "Yeni malzeme eklenmedi." in cikti
     kalemler = servis.siparis_bul("SAS-0001").siparis_kalemleri
     assert [kalem.malzeme_kodu for kalem in kalemler] == ["MLZ-0001"]
+
+
+def test_menu_tedarikci_ve_malzeme_toleransi(tmp_path, monkeypatch, capsys):
+    """Ana veri 11-12: sınırlar ve anlaşma notu karta yazılır."""
+    bos_yedi = [""] * 7
+    girdiler = [
+        *TED[:-1],
+        *["11", "TED-0001", "8", *bos_yedi, "2026 sözleşmesi"],
+        *["12", "MLZ-0001", "1", *bos_yedi, ""],
+        *["8", "MLZ-0001", "0", "0"],
+    ]
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    tedarikci_toleransi = servis.tedarikci_bul("TED-0001").ozel_tolerans
+    assert tedarikci_toleransi.fiyat_ust_yuzde == Decimal("8")
+    assert tedarikci_toleransi.anlasma_notu == "2026 sözleşmesi"
+    assert "Fiyat üst sınırı, yüzde: 1" in cikti

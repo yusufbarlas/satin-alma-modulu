@@ -229,6 +229,37 @@ def en_kucuk_siniri_bul(
     return en_kucuk_deger, en_kucuk_anahtar
 
 
+def gecerli_siniri_bul(
+    genel: Decimal, ozel_sinirlar: list[tuple[Decimal | None, str | None]]
+) -> Decimal:
+    """Genel sınır ile kartlardaki özel sınırlardan geçerli olanı bulur (E44).
+
+    Özel sınır yoksa genel; varsa en küçük özel sınır geçerlidir. Genelden
+    büyük özel sınır sadece anlaşma notu varsa sayılır; notu yoksa
+    yazılmamış gibi davranılır.
+
+    Args:
+        genel: Kategorinin sınırı, ör. Decimal("5").
+        ozel_sinirlar: Kart başına bir (sınır, anlaşma notu) ikilisi, ör.
+            [(Decimal("3"), None), (None, None)].
+
+    Returns:
+        Kalemin tolerans kopyasına yazılacak sınır.
+    """
+    girenler = []
+    for sinir, not_ in ozel_sinirlar:
+        if sinir is None:
+            continue
+
+        if (sinir > genel) and (not_ is None):
+            continue
+        girenler.append(sinir)
+    if len(girenler) == 0:
+        return genel
+    else:
+        return min(girenler)
+
+
 class FiyatKurali(EslestirmeKurali):
     """Fatura net fiyatı ile sipariş net fiyatını karşılaştırır.
 
