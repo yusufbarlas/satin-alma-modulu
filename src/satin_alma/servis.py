@@ -9,11 +9,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, TypeVar
 
 from satin_alma.ayarlar import (
     AZAMI_VADE_GUN,
+    BENZER_AD_ESIGI,
     IPTAL_GEREKCELERI,
     KALEM_NO_ARTISI,
     KARANTINA_KARAR_GEREKCELERI,
@@ -248,15 +250,24 @@ def _siparisten_once_olamaz(kayit_tarihi: date, siparis: Siparis, kod: str) -> N
 
 
 # Saat: çağrılınca zaman dilimli şu anı döndüren fonksiyon (E157).
-def _ad_anahtari(ad: str) -> str:
-    """Adı karşılaştırma anahtarına çevirir: küçük harf, sadece harf ve rakam.
+# Türkçe harfleri karşılaştırma için sade karşılıklarına çevirir.
+SADE_HARFLER = str.maketrans("ığşçöüâîû", "igscouaiu")
 
-    Örnek: "ABC Ltd." ve "abc ltd" → "abcltd" (benzer ad uyarısı, E173).
-    Türkçe I / ı / İ / i harflerinin hepsi "i" sayılır; casefold tek başına
-    "KIRTASİYE" ile "Kırtasiye"yi farklı görür ("I" → "i", "ı" kalır).
+
+def _ad_anahtari(ad: str) -> str:
+    """Adı karşılaştırma anahtarına çevirir: küçük, sade harf ve rakam.
+
+    Örnek: "ABC Ltd." → "abcltd"; "A4 KAĞIT", "a4 kagit" → "a4kagit"
+    (benzer ad uyarısı, E173). Sadece karşılaştırmada kullanılır; kartta ad
+    yazıldığı gibi kalır.
     """
-    ad = ad.replace("İ", "i").replace("I", "i").casefold().replace("ı", "i")
+    ad = ad.replace("İ", "i").replace("I", "i").casefold().translate(SADE_HARFLER)
     return "".join(karakter for karakter in ad if karakter.isalnum())
+
+
+def _ad_benzerligi(ad: str, diger_ad: str) -> float:
+    """İki adın benzerliğini 0 (hiç) ile 1 (aynı) arasında verir."""
+    return SequenceMatcher(None, _ad_anahtari(ad), _ad_anahtari(diger_ad)).ratio()
 
 
 Saat = Callable[[], datetime]
@@ -400,6 +411,8 @@ class SatinAlmaServisi:
         ozet: DurumOzeti = {}
         for tedarikci_kodu, tedarikci in self.tedarikciler.items():
             ozet[("tedarikci", tedarikci_kodu)] = (tedarikci.durum, False)
+        for malzeme_kodu in self.malzemeler:
+            ozet[("malzeme", malzeme_kodu)] = (None, False)
         for no, talep in self.talepler.items():
             ozet[("talep", no)] = (talep.durum, talep.iptal_bilgisi.iptal_edildi)
         for no, teklif in self.teklifler.items():
@@ -1334,10 +1347,12 @@ class SatinAlmaServisi:
         return list(self.malzemeler.values())
 
     def benzer_adli_malzemeler(self, malzeme_adi: str) -> list[Malzeme]:
-        """Adı büyük-küçük harf ve noktalama dışında aynı olan kartları verir.
+        """Adı yeni ada benzeyen kartları en benzerden başlayarak verir.
 
-        "A4 Kağıt" ile "a4 kağıt." benzer sayılır. Kayıt engellenmez; menü
-        uyarır, kullanıcı karar verir (tedarikçi kalıbı, E173).
+        Yazım farkını ("A4 KAĞIT", "A4 Kagıdı") ve yakın adları ("A3 Kağıt")
+        yakalar; ölçü BENZER_AD_ESIGI. Kayıt engellenmez; menü uyarır,
+        kullanıcı karar verir. Tedarikçiye bakılmaz: kart tedarikçiden
+        bağımsızdır, kimden alındığı siparişte yazar.
 
         Args:
             malzeme_adi: Eklenmek istenen ad.
@@ -1345,12 +1360,13 @@ class SatinAlmaServisi:
         Returns:
             Benzer adlı malzemeler; yoksa boş liste.
         """
-        aranan = _ad_anahtari(malzeme_adi)
-        benzerler: list[Malzeme] = []
+        puanlilar: list[tuple[float, Malzeme]] = []
         for malzeme in self.malzemeler.values():
-            if _ad_anahtari(malzeme.malzeme_adi) == aranan:
-                benzerler.append(malzeme)
-        return benzerler
+            puan = _ad_benzerligi(malzeme_adi, malzeme.malzeme_adi)
+            if puan >= BENZER_AD_ESIGI:
+                puanlilar.append((puan, malzeme))
+        puanlilar.sort(key=lambda puanli: puanli[0], reverse=True)
+        return [malzeme for _, malzeme in puanlilar]
 
     def _malzeme_kullanildi_mi(self, malzeme_kodu: str) -> bool:
         """Malzeme herhangi bir talep, teklif ya da sipariş kaleminde geçiyor mu?

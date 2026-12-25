@@ -655,3 +655,104 @@ def test_menu_ana_veri_karti_guncelle_irtibat_durum(tmp_path, monkeypatch, capsy
     tedarikci = servis.tedarikci_bul("TED-0001")
     assert (tedarikci.firma_adi, tedarikci.vade_gun) == ("ABC Ltd. Şti.", 45)
     assert servis.siparisler == {}
+
+
+def test_menu_malzeme_ekle_kart_guncelle_liste(tmp_path, monkeypatch, capsys):
+    """v2b Malzeme — Ana veri 7-10: kart açılır (ek birimle), gösterilir,
+    güncellenir, listelenir; benzer adda "H" vazgeçirir."""
+    girdiler = [
+        "1",
+        "7",
+        "Silgi",
+        "Adet",
+        "1",
+        "",
+        "koli",
+        "12",
+        "",
+        # benzer ad: "defter." MLZ-0001 Defter'e benzer → H → vazgeç
+        "7",
+        "defter.",
+        "adet",
+        "1",
+        "",
+        "",
+        "H",
+        "8",
+        "MLZ-0004",
+        "9",
+        "MLZ-0004",
+        "Büyük Silgi",
+        "",
+        "H",
+        "",
+        "H",
+        "10",
+        "0",
+        "0",
+    ]
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Malzeme eklendi: MLZ-0004" in cikti
+    assert "Uyarı: benzer adlı malzeme var:" in cikti
+    assert "Menüye dönülüyor." in cikti
+    assert "1 koli = 12 adet" in cikti
+    assert "Kart güncellendi: MLZ-0004" in cikti
+    assert "MLZ-0004 · Büyük Silgi · adet · Sarf malzemesi" in cikti
+    malzeme = servis.malzeme_bul("MLZ-0004")
+    assert malzeme.malzeme_adi == "Büyük Silgi"
+    assert malzeme.birim_donusumleri == {"koli": Decimal("12")}
+    assert len(servis.malzemeler) == 4
+
+
+def test_menu_kalem_girisinde_kod_ve_birim_aninda_kontrol_y_kisayolu(
+    tmp_path, monkeypatch, capsys
+):
+    """Kalem girişinde kayıtsız kod ve kartta olmayan birim hemen tekrar
+    sorulur; "Y" ile yeni malzeme açılıp kaleme gelir (E65 kalıbı)."""
+    girdiler = (
+        TED
+        + [
+            "2",
+            "6",
+            "TED-0001",
+            "",
+            "MLZ-9999",
+            "Y",
+            "Silgi",
+            "adet",
+            "1",
+            "",
+            "",
+            "koli",
+            "",
+            "5",
+            "2",
+            "",
+            "",
+            "0",
+        ]
+        + ["0"]
+    )
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Hata: Malzeme bulunamadı: MLZ-9999" in cikti
+    assert "Malzeme eklendi: MLZ-0004" in cikti
+    assert "Hata: Birim adet olabilir: koli" in cikti
+    kalem = servis.siparis_bul("SAS-0001").siparis_kalemleri[0]
+    assert (kalem.malzeme_kodu, kalem.malzeme_adi, kalem.birim) == (
+        "MLZ-0004",
+        "Silgi",
+        "adet",
+    )
+
+
+def test_menu_altin_10_yeni_malzemeden_vazgecince_ilk_kalem_durur(
+    tmp_path, monkeypatch, capsys
+):
+    """İkinci kalemde "Y" → benzer ad → "H": sadece kod sorusuna dönülür."""
+    ilk_kalem = ["MLZ-0001", "", "10", "5", ""]
+    vazgecis = ["Y", "defter.", "adet", "1", "", "", "H"]
+    girdiler = [*TED, "2", "6", "TED-0001", "", *ilk_kalem, *vazgecis, "", "0", "0"]
+    cikti, servis = menuyu_calistir(tmp_path, monkeypatch, capsys, girdiler)
+    assert "Yeni malzeme eklenmedi." in cikti
+    kalemler = servis.siparis_bul("SAS-0001").siparis_kalemleri
+    assert [kalem.malzeme_kodu for kalem in kalemler] == ["MLZ-0001"]

@@ -19,6 +19,7 @@ from satin_alma.hatalar import (
     KayitBulunamadiError,
 )
 from satin_alma.modeller import FaturaDurumu, OzelTolerans
+from satin_alma.servis import SatinAlmaServisi
 
 TARIH = date(2026, 11, 2)
 
@@ -375,3 +376,71 @@ def test_eski_siparis_kaleminde_kod_yoksa_kural_atlanir(servis):
     servis.siparis_bul("SAS-0001").siparis_kalemleri[0].malzeme_kodu = None
     fatura = _sas1_faturasi(servis, ["MLZ-0002", None])
     assert fatura.durum == FaturaDurumu.ONAYLANDI
+
+
+# --- Altın set: beklenen sonuçlar kod çalıştırılmadan, iş kuralından yazıldı --
+
+
+@pytest.fixture
+def kagit_servisi(tmp_path):
+    """Depoda tek kart: MLZ-0001 A4 Kağıt, paket, 1 koli = 5 paket."""
+    servis = SatinAlmaServisi(tmp_path / "kagit.json")
+    servis.tedarikci_ekle("ABC Kırtasiye", vkn="1234567890")
+    servis.malzeme_ekle(
+        "A4 Kağıt", "paket", "SARF", birim_donusumleri={"koli": Decimal("5")}
+    )
+    return servis
+
+
+def _kagit_siparisi(servis, birim):
+    kalem = _siparis_kalemi(malzeme_kodu="MLZ-0001", miktar=Decimal("3"), birim=birim)
+    return servis.siparis_ac("TED-0001", [kalem]).siparis_kalemleri[0]
+
+
+@pytest.mark.parametrize(
+    ("ad", "uyarir"),
+    [
+        ("A4 KAĞIT", True),  # büyük harf
+        ("a4 kagit", True),  # ğ → g, ı → i
+        ("A4 Kağıd", True),  # t → d
+        ("A4 Kağıdı", True),
+        ("A3 Kağıt", True),  # başka malzeme ama adı yakın: yine sorulur
+        ("Toner", False),
+    ],
+)
+def test_altin_1_2_benzeyen_adda_uyarilir(kagit_servisi, ad, uyarir):
+    assert bool(kagit_servisi.benzer_adli_malzemeler(ad)) == uyarir
+
+
+def test_altin_3_koli_paket_karsiligi_siparis_gunundeki_katsayiyla(kagit_servisi):
+    """3 koli = 15 paket; kolinin içi sonradan 6 olsa da eski sipariş değişmez."""
+    kalem = _kagit_siparisi(kagit_servisi, "koli")
+    kagit_servisi.malzeme_guncelle("MLZ-0001", birim_donusumleri={"koli": Decimal("6")})
+    assert kalem.miktar * kalem.donusum_katsayisi == Decimal("15")
+
+
+def test_altin_5_kart_adsiz_kalmaz(kagit_servisi):
+    """Ad verilmezse eskisi kalır; boş ad yazılamaz (30a)."""
+    kagit_servisi.malzeme_guncelle("MLZ-0001", miktar_tavani=Decimal("9"))
+    with pytest.raises(GecersizGirisError):
+        kagit_servisi.malzeme_guncelle("MLZ-0001", malzeme_adi=" ")
+    assert kagit_servisi.malzeme_bul("MLZ-0001").malzeme_adi == "A4 Kağıt"
+
+
+def test_altin_8_kagit_kiloyla_siparis_edilemez(kagit_servisi):
+    with pytest.raises(GecersizGirisError) as hata_bilgisi:
+        _kagit_siparisi(kagit_servisi, "kilo")
+    assert hata_bilgisi.value.kod == "2k"
+
+
+def test_altin_9_eski_sipariste_eski_ad_kalir_kod_yeni_karta_baglar(kagit_servisi):
+    kalem = _kagit_siparisi(kagit_servisi, "paket")
+    kagit_servisi.malzeme_guncelle("MLZ-0001", malzeme_adi="A4 Fotokopi Kağıdı")
+    assert kalem.malzeme_adi == "A4 Kağıt"
+    kart = kagit_servisi.malzeme_bul(kalem.malzeme_kodu)
+    assert kart.malzeme_adi == "A4 Fotokopi Kağıdı"
+
+
+def test_malzeme_acilisi_olay_kaydina_yazilir(kagit_servisi):
+    olaylar = kagit_servisi.olay_dosyasi.read_text(encoding="utf-8")
+    assert '"belge_no": "MLZ-0001"' in olaylar

@@ -25,6 +25,7 @@ from satin_alma.ayarlar import (
     VARSAYILAN_VADE_GUN,
     VERI_DOSYASI,
     Gerekce,
+    Kategori,
 )
 from satin_alma.eslestirme import EslestirmeSonucu
 from satin_alma.hatalar import (
@@ -36,6 +37,7 @@ from satin_alma.hatalar import (
 from satin_alma.modeller import (
     TEDARIKCI_DURUM_GECISLERI,
     FaturaDurumu,
+    Malzeme,
     NedenliMiktar,
     Talep,
     Tedarikci,
@@ -522,7 +524,203 @@ def menu_tedarikci_durumu(servis: SatinAlmaServisi) -> None:
             hata_yaz(hata)
 
 
-def siparis_kalemlerini_sor() -> list[KalemGirdisi]:
+# ---------------------------------------------------------------------------
+# Malzeme kartı (v2b Malzeme, E158)
+# ---------------------------------------------------------------------------
+
+
+def birim_donusumlerini_sor(temel_birim: str) -> dict[str, Decimal]:
+    """Ek birimleri ve katsayılarını birim adı boş bırakılana kadar sorar.
+
+    Ör. "koli" + 12 → {"koli": Decimal("12")} (1 koli = 12 temel birim).
+    Kontrolü servis yapar (30e).
+    """
+    donusumler: dict[str, Decimal] = {}
+    while True:
+        birim = input("Ek birim, ör. koli (yoksa boş Enter): ")
+        if not birim.strip():
+            return donusumler
+        donusumler[birim] = tutar_sor(f"  1 {birim.strip()} kaç {temel_birim}: ")
+
+
+def menu_malzeme_ekle(servis: SatinAlmaServisi) -> Malzeme:
+    """Yeni malzeme kartını kullanıcıdan alıp kaydettirir ve döndürür.
+
+    Sırayla ad, temel birim, kategori (numarayla), miktar tavanı (boş
+    bırakılabilir) ve ek birimler sorulur. Benzer adlı kart varsa
+    listelenir ve "E" yazılmazsa vazgeçilir (Vazgecildi). Giriş hatasında
+    (30a-30e) bilgiler yeniden sorulur.
+
+    Args:
+        servis: Açık SatinAlmaServisi nesnesi.
+
+    Returns:
+        Eklenen Malzeme (kalem girişindeki "Y" kısayolu kullanır, E65).
+
+    Raises:
+        Vazgecildi: Benzer ad uyarısında kullanıcı devam etmezse.
+    """
+    while True:
+        malzeme_adi = input("Malzeme adı: ")
+        temel_birim = input("Temel birim, ör. adet / kg / metre: ")
+        kategori = secenek_sor(
+            {kategori: kategori.etiket for kategori in Kategori},
+            "Kategori numarası: ",
+        )
+        miktar_tavani = tutar_sor(
+            "Miktar tavanı, fazla teslimatta (yoksa boş): ", bos_olabilir=True
+        )
+        donusumler = birim_donusumlerini_sor(temel_birim.strip().lower())
+        benzerler = servis.benzer_adli_malzemeler(malzeme_adi)
+        if benzerler:
+            print("Uyarı: benzer adlı malzeme var:")
+            for benzer in benzerler:
+                print(f"  {benzer.malzeme_kodu} - {benzer.malzeme_adi}")
+            if input("Yine de eklensin mi? (E / H): ").strip().upper() != "E":
+                raise Vazgecildi
+        try:
+            malzeme = servis.malzeme_ekle(
+                malzeme_adi,
+                temel_birim,
+                kategori,
+                miktar_tavani=miktar_tavani,
+                birim_donusumleri=donusumler,
+            )
+            print(f"Malzeme eklendi: {malzeme.malzeme_kodu}")
+            return malzeme
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def malzeme_karti_yazdir(malzeme: Malzeme) -> None:
+    """Kartın bütün alanlarını ekrana yazar."""
+    print(f"{malzeme.malzeme_kodu} · {malzeme.malzeme_adi}")
+    print(f"  Temel birim: {malzeme.temel_birim}")
+    print(f"  Kategori: {malzeme.kategori.etiket}")
+    tavan = malzeme.miktar_tavani if malzeme.miktar_tavani is not None else "—"
+    print(f"  Miktar tavanı: {tavan}")
+    if not malzeme.birim_donusumleri:
+        print("  Ek birim yok.")
+    for birim, katsayi in malzeme.birim_donusumleri.items():
+        print(f"  1 {birim} = {katsayi} {malzeme.temel_birim}")
+
+
+def menu_malzeme_karti(servis: SatinAlmaServisi) -> None:
+    """Kodu sorulan malzemenin kartını gösterir; kod yoksa tekrar sorar."""
+    malzeme = belge_numarasi_sor(servis.malzeme_bul, "Malzeme kodu: ")
+    malzeme_karti_yazdir(malzeme)
+
+
+def menu_malzeme_listesi(servis: SatinAlmaServisi) -> None:
+    """Bütün malzemeleri kod, ad, temel birim ve kategoriyle listeler."""
+    malzemeler = servis.malzemeleri_listele()
+    if not malzemeler:
+        print("Kayıtlı malzeme yok.")
+    for malzeme in malzemeler:
+        print(
+            f"  {malzeme.malzeme_kodu} · {malzeme.malzeme_adi} · "
+            f"{malzeme.temel_birim} · {malzeme.kategori.etiket}"
+        )
+
+
+def menu_malzeme_guncelle(servis: SatinAlmaServisi) -> None:
+    """Kartın adını, kategorisini, temel birimini, tavanını ve ek birimlerini
+    günceller.
+
+    Her soruda boş Enter o alanı değiştirmez; ek birimler "E" denirse
+    baştan girilir. Geçersiz girişte (30a-30e) bilgiler yeniden sorulur;
+    kullanılmış malzemenin birimi (31b) alt menüde hata olarak görünür.
+    """
+    malzeme = belge_numarasi_sor(servis.malzeme_bul, "Malzeme kodu: ")
+    malzeme_karti_yazdir(malzeme)
+    print("Değiştirmek istemediğiniz alanı boş bırakın.")
+    while True:
+        malzeme_adi = bos_ise_none(input("Yeni ad: "))
+        temel_birim = bos_ise_none(input("Yeni temel birim: "))
+        kategori = None
+        if input("Kategori değişsin mi? (E / H): ").strip().upper() == "E":
+            kategori = secenek_sor(
+                {kategori: kategori.etiket for kategori in Kategori},
+                "Kategori numarası: ",
+            )
+        miktar_tavani = tutar_sor("Yeni miktar tavanı: ", bos_olabilir=True)
+        donusumler = None
+        if input("Ek birimler yeniden girilsin mi? (E / H): ").strip().upper() == ("E"):
+            donusumler = birim_donusumlerini_sor(
+                (temel_birim or malzeme.temel_birim).strip().lower()
+            )
+        try:
+            servis.malzeme_guncelle(
+                malzeme.malzeme_kodu,
+                malzeme_adi=malzeme_adi,
+                kategori=kategori,
+                temel_birim=temel_birim,
+                miktar_tavani=miktar_tavani,
+                birim_donusumleri=donusumler,
+            )
+            print(f"Kart güncellendi: {malzeme.malzeme_kodu}")
+            return
+        except GecersizGirisError as hata:
+            hata_yaz(hata)
+
+
+def malzeme_sec(servis: SatinAlmaServisi) -> Malzeme | None:
+    """Kalem girişinde malzeme kodunu sorar; "Y" ile yeni kart açtırır (E65).
+
+    Kod yazıldığı an kontrol edilir; kayıtlı değilse aynı soru tekrar
+    sorulur (bütün kalemler bittikten sonra hata çıkmaz). Bulunan
+    malzemenin adı ve birimi ekrana yazılır. Yeni kart açmaktan
+    vazgeçilirse (Vazgecildi) aynı soruya dönülür; daha önce girilen
+    kalemler kaybolmaz. Boş Enter kalem girişini bitirir.
+
+    Args:
+        servis: Açık SatinAlmaServisi nesnesi.
+
+    Returns:
+        Seçilen ya da yeni açılan Malzeme; boş Enter'de None.
+    """
+    while True:
+        secim = (
+            input("Malzeme kodu (yeni malzeme için Y, bitirmek için boş Enter): ")
+            .strip()
+            .upper()
+        )
+        if not secim:
+            return None
+        if secim == "Y":
+            try:
+                return menu_malzeme_ekle(servis)
+            except Vazgecildi:
+                print("Yeni malzeme eklenmedi.")
+                continue
+        try:
+            malzeme = servis.malzeme_bul(secim)
+        except KayitBulunamadiError as hata:
+            hata_yaz(hata)
+            continue
+        print(f"  {malzeme.malzeme_adi} ({malzeme.temel_birim})")
+        return malzeme
+
+
+def kalem_birimi_sor(malzeme: Malzeme) -> str | None:
+    """Kalemin birimini sorar; Enter temel birim (None döner, servis seçer).
+
+    Sadece kartın temel birimi ya da ek birimleri kabul edilir; başka bir
+    birim yazılırsa aynı soru tekrar sorulur (2k servise gitmeden).
+    """
+    izinli = [malzeme.temel_birim, *malzeme.birim_donusumleri]
+    while True:
+        birim = bos_ise_none(
+            input(f"  Birim ({' / '.join(izinli)}; Enter = {malzeme.temel_birim}): ")
+        )
+        if birim is None:
+            return None
+        if birim.strip().lower() in izinli:
+            return birim
+        hata_yaz(f"Birim {', '.join(izinli)} olabilir: {birim}")
+
+
+def siparis_kalemlerini_sor(servis: SatinAlmaServisi) -> list[KalemGirdisi]:
     """Talepsiz kalemleri malzeme kodu boş bırakılana kadar sorar.
 
     Ad, kategori ve miktar tavanı sorulmaz: servis malzeme kartından
@@ -530,16 +728,19 @@ def siparis_kalemlerini_sor() -> list[KalemGirdisi]:
     isteğe bağlıdır. Boş bırakılan alan sözlüğe konmaz. Sipariş ve teklif
     ortak kullanır.
 
+    Args:
+        servis: Açık SatinAlmaServisi nesnesi (malzeme kodu kontrolü).
+
     Returns:
         Kalem sözlüklerinin listesi (siparis_ac / teklif_kaydet biçimi).
     """
     kalemler: list[KalemGirdisi] = []
     while True:
-        malzeme_kodu = input("Malzeme kodu (bitirmek için boş Enter): ")
-        if not malzeme_kodu.strip():
+        malzeme = malzeme_sec(servis)
+        if malzeme is None:
             return kalemler
-        kalem: KalemGirdisi = {"malzeme_kodu": malzeme_kodu.strip().upper()}
-        birim = bos_ise_none(input("  Birim (Enter = temel birim): "))
+        kalem: KalemGirdisi = {"malzeme_kodu": malzeme.malzeme_kodu}
+        birim = kalem_birimi_sor(malzeme)
         if birim is not None:
             kalem["birim"] = birim
         kalem["miktar"] = tutar_sor("  Miktar: ")
@@ -611,7 +812,7 @@ def kalemleri_sor(servis: SatinAlmaServisi) -> list[KalemGirdisi]:
     if talep is not None:
         kalemler = talepten_kalemleri_sor(talep)
         print("Talepte olmayan ek kalem varsa girin.")
-    kalemler += siparis_kalemlerini_sor()
+    kalemler += siparis_kalemlerini_sor(servis)
     return kalemler
 
 
@@ -850,23 +1051,26 @@ def menu_fatura(servis: SatinAlmaServisi) -> None:
 # ---------------------------------------------------------------------------
 
 
-def talep_kalemlerini_sor() -> list[KalemGirdisi]:
+def talep_kalemlerini_sor(servis: SatinAlmaServisi) -> list[KalemGirdisi]:
     """Talep kalemlerini malzeme kodu boş bırakılana kadar sorar.
 
     Malzeme kodu zorunlu; ad ve kategori karttan gelir (E158). Birim boşsa
     temel birim. Tahmini birim fiyat ve istenen teslim tarihi isteğe
     bağlıdır (E121, E167).
 
+    Args:
+        servis: Açık SatinAlmaServisi nesnesi (malzeme kodu kontrolü).
+
     Returns:
         Kalem sözlüklerinin listesi (talep_ac'ın beklediği biçim).
     """
     kalemler: list[KalemGirdisi] = []
     while True:
-        malzeme_kodu = input("Malzeme kodu (bitirmek için boş Enter): ")
-        if not malzeme_kodu.strip():
+        malzeme = malzeme_sec(servis)
+        if malzeme is None:
             return kalemler
-        kalem: KalemGirdisi = {"malzeme_kodu": malzeme_kodu.strip().upper()}
-        birim = bos_ise_none(input("  Birim (Enter = temel birim): "))
+        kalem: KalemGirdisi = {"malzeme_kodu": malzeme.malzeme_kodu}
+        birim = kalem_birimi_sor(malzeme)
         if birim is not None:
             kalem["birim"] = birim
         kalem["miktar"] = tutar_sor("  Miktar: ")
@@ -892,7 +1096,7 @@ def menu_talep_ac(servis: SatinAlmaServisi) -> None:
     """
     while True:
         talep_eden = input("Talep eden (kişi ya da birim): ")
-        kalemler = talep_kalemlerini_sor()
+        kalemler = talep_kalemlerini_sor(servis)
         try:
             talep = servis.talep_ac(talep_eden, kalemler)
             break
@@ -1464,6 +1668,10 @@ MENU_AGACI: list[tuple[str, str, list[tuple[str, str, MenuFonksiyonu]]]] = [
             ("4", "İrtibat kişisi ekle", menu_irtibat_kisisi_ekle),
             ("5", "Tedarikçi durumu (bloke / pasif / aktif)", menu_tedarikci_durumu),
             ("6", "Tedarikçi listesi", menu_tedarikci_listesi),
+            ("7", "Malzeme ekle", menu_malzeme_ekle),
+            ("8", "Malzeme kartı", menu_malzeme_karti),
+            ("9", "Malzeme güncelle", menu_malzeme_guncelle),
+            ("10", "Malzeme listesi", menu_malzeme_listesi),
         ],
     ),
     (

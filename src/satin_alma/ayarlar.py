@@ -90,6 +90,9 @@ AZAMI_VADE_GUN = 365
 # Yaşlandırma dilimlerinin üst sınırları (gün): 1-30, 31-60, 61-90, 90+
 # (E167).
 YASLANDIRMA_DILIMLERI = (30, 60, 90)
+# Yeni malzemenin adı kayıtlı bir ada en az bu kadar benziyorsa uyarılır
+# (0 = hiç benzemiyor, 1 = aynı). Düşürülürse daha çok uyarı çıkar.
+BENZER_AD_ESIGI = 0.75
 VERI_SURUMU = 5
 # Dosya yolları ortam değişkeniyle değiştirilebilir (E139, E143); yoksa
 # terminalin bulunduğu klasördeki varsayılan ad kullanılır.
